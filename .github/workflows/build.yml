@@ -1,4 +1,4 @@
-name: Android ve Windows derle
+name: Android APK derle
 on:
   push:
     branches: [main]
@@ -37,18 +37,3 @@ jobs:
             cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             exit 1
           }
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Windows yardımcısını derle
-        shell: pwsh
-        run: dotnet publish windows/PcYakinlikKilidi/PcYakinlikKilidi.csproj -c Release -r win-x64 --self-contained true -o artifacts/windows
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PC-Yakinlik-Kilidi-Windows-x64
-          path: artifacts/windows/
-          if-no-files-found: error

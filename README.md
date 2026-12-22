@@ -1,31 +1,24 @@
-# PC Yakınlık Kilidi 1.0.0
+# PC Yakınlık Kilidi 1.1.0 — Windows Dinamik Kilit
 
-Eşleştirilmiş Android telefon Windows bilgisayardan yaklaşık 1 metre uzaklaştığında Windows oturumuna kilit isteği iletir. İnternet, bulut, IP bağlantısı veya harici sunucu gerekmez. Oturum kendiliğinden açılmaz.
+Bu sürümde **Windows yardımcı uygulaması, sürekli arka plan hizmeti ve 1 metre kalibrasyonu kaldırıldı.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
-## İndir
-[GitHub Actions](https://github.com/muhammedyusufolgun/Pc-Yakinlik-Kilidi/actions) bölümünde başarılı **Android ve Windows derle** çalışmasını açın. Artifacts bölümünden:
-- PC-Yakinlik-Kilidi-APK: APK'yı ZIP içinden çıkarıp Android'e yükleyin.
-- PC-Yakinlik-Kilidi-Windows-x64: ZIP'in tamamını bir klasöre çıkarın ve PC-Yakinlik-Kilidi.exe dosyasını çalıştırın. Yardımcının diğer dosyaları aynı klasörde kalmalı.
+## Android APK
+[GitHub Actions](https://github.com/muhammedyusufolgun/Pc-Yakinlik-Kilidi/actions) bölümüne gidin, başarılı **Android APK derle** çalışmasını açın ve PC-Yakinlik-Kilidi-APK ZIP arşivinden PC-Yakinlik-Kilidi.apk dosyasını çıkarın. Bu geliştirme sürümü debug imzalıdır. Eski APK farklı debug imzası ile oluşturulduysa önce kaldırılması gerekebilir.
 
-APK ilk geliştirme sürümünde debug imzalıdır; üretim sürümü için yayın anahtarıyla imzalanması gerekir. Kurumunuzun uygulama yükleme kurallarına uyun.
+## Kurulum
+1. Windows 10/11 bilgisayarda Bluetooth'u açın. Windows Ayarları > Bluetooth ve cihazlar > Cihaz ekle > Bluetooth ile telefonu eşleştirin. Eşleştirme sırasında gösterilen kodu doğrulayın.
+2. Android uygulamasını açın. Eşleşmiş Bilgisayarı Seç düğmesine basarak Windows bilgisayarını seçin. Bluetooth izni yalnızca eşleşmiş cihazları okumak için kullanılır.
+3. Windows'ta Ayarlar > Hesaplar > Oturum açma seçenekleri > Dinamik kilit bölümünü açın. Uzaklaştığınızda Windows'un cihazı otomatik olarak kilitlemesine izin veren seçeneği etkinleştirin.
+4. İsteğe bağlı olarak Android ekranından, Windows'taki ayarı yaptığınızı bildirin. Bu yalnızca kullanıcı onayıdır, Windows ayarını değiştirmez.
+5. Windows oturumu boşta iken telefonunuzla Bluetooth menzilinden uzaklaşın. Windows'un kilitlendiğini fiziksel olarak test edin. Telefon uygulamasının açık kalması gerekmez. Oturum otomatik açılmaz.
 
-## Kullanım
-1. Windows 10/11 (x64; Bluetooth Classic ve BLE destekli) ayarlarından Android telefonu eşleştirin.
-2. Android'de PC Yakınlık Kilidi'ni açın. Bluetooth izinlerini verin, Bilgisayar Eşleştir / Seç düğmesinden doğru bilgisayarı seçin ve Korumayı Başlat'a dokunun.
-3. Windows yardımcısında telefonu seçip Telefona bağlan'a tıklayın.
-4. Telefonu bilgisayarın Bluetooth antenine yaklaşık 1 metre uzaklıkta tutun ve **1 metre kalibrasyonu** düğmesine basın. Sekiz saniye boyunca telefonu hareket ettirmeyin.
-5. Telefonu bilgisayara daha yakına alın ve Windows'ta **Korumayı etkinleştir** düğmesine tıklayın. Koruma etkin durumunu bekleyin.
-6. Uzaklaşın. Ölçülen sinyal eşiğin altında yaklaşık üç saniye kalırsa veya sinyal/bağlantı kaybolursa Windows kilit isteği gönderir. Sinyal kaybı algılamasında ek gecikme olabilir.
-7. Telefon geri geldiğinde koruma yeniden hazırlanabilir, ancak Windows oturumu yalnızca normal Windows kimlik doğrulaması ile açılır.
+## Sınırlar
+Dinamik Kilit Windows'un Bluetooth sinyaline ve oturumun boşta olmasına göre çalışır. Kesin 1 metre veya belirli saniyede kilit garantisi yoktur. Microsoft menzil dışına çıkıldıktan sonra bir dakika içinde kilitlenebileceğini belirtir. Özellik tek başına güvenlik kontrolü değildir; ayrılırken Windows + L kullanın. İşletim sistemi sürümü, donanım ve kurum politikaları etkileyebilir.
 
-Windows yardımcısını küçülterek açık tutun; kapatmak veya korumayı durdurmak otomatik kilidi kapatır. Android'de bağlı cihaz önyüz hizmeti ve sistem bildirimi çalışır. Telefon uygulaması kapatılır/zorla durdurulursa, koruma kurulmuş Windows yardımcısı bağlantı kaybını uzaklaşma olarak değerlendirir.
+Resmî kaynaklar:
+- https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/hello-feature-dynamic-lock
+- https://support.microsoft.com/en-gb/accounts-billing/security/sign-in-options-in-windows
 
-## Ölçüm ve güvenlik
-Bluetooth sinyal gücü (RSSI) metre cinsinden kesin ölçüm değildir. Telefonun yönü, cepte olması, engeller, diğer cihazlar ve anten kalitesi sonucu değiştirebilir. Bu özellik yaklaşık bir güvenlik yardımcısıdır; tek başına güvenlik kontrolü olarak kabul edilmemelidir. Bilgisayardan ayrılırken Windows + L ile manuel kilit kullanın. BLE destekli donanım gerekir. Yakınlık sinyali RF aktarımı / taklit saldırılarına karşı kesin güvence sağlamaz.
-
-Android yalnızca seçilmiş, eşleştirilmiş bilgisayardan şifreli Bluetooth RFCOMM bağlantısı kabul eder. BLE yayınındaki rastgele oturum tanımlayıcı her bağlantıda değişir. Windows, eşik ve bağlantı kararını kendi tarafında verir ve etkileşimli Windows oturumunda LockWorkStation API'sini çağırır. Uzaktan kilit açma, kimlik bilgisi toplama ve internet izni yoktur.
-
-## Derleme
-GitHub Actions otomatik olarak Android SDK 35 / Gradle 8.9 ile APK, .NET 8 ile Windows x64 yardımcısı oluşturur. Uygulama Android 8.1+ hedeflenerek geliştirilmiştir; telefon/PC üzerinde gerçek donanım testleri ayrıca gereklidir.
+Android uygulaması internet, konum, arka plan hizmeti, BLE reklamı veya bildirim izni istemez. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
 
 Muhammed Yusuf OLGUN
