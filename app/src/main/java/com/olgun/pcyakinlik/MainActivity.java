@@ -36,15 +36,15 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         address=getPreferences(0).getString("address","");name=getPreferences(0).getString("name","");
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(10),dp(18),dp(10));root.setBackgroundColor(BG);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(10),dp(18),dp(10));root.setBackgroundColor(BG);
         TextView heading=label("PC Yakınlık Kilidi",22,Color.WHITE,true);heading.setBackground(bg(BLUE,16,0));add(root,heading,58,0);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout.LayoutParams sc=new LinearLayout.LayoutParams(-1,0,1);root.addView(scroll,sc);
-        LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,dp(22),0,dp(16));scroll.addView(body);
+        LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,dp(22),0,dp(16));scroll.addView(body);
         ImageView icon=new ImageView(this);icon.setImageResource(com.olgun.pcyakinlik.R.drawable.ic_lock);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(78),dp(78));ip.gravity=Gravity.CENTER_HORIZONTAL;body.addView(icon,ip);
         status=label("Koruma kapalı",17,INK,true);add(body,status,-2,14);
         selected=label("Bilgisayar seçilmedi",14,GRAY,false);add(body,selected,-2,8);
-        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(18),dp(15),dp(18),dp(15));card.setBackground(bg(Color.WHITE,14,0xffdce4ed));add(body,card,-2,22);
+        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(15),dp(18),dp(15));card.setBackground(bg(Color.WHITE,14,0xffdce4ed));add(body,card,-2,22);
         TextView range=label("1 metre",36,BLUE,true);add(card,range,-2,0);
         add(card,label("Yaklaşık kilitleme eşiği",14,GRAY,false),-2,2);
         TextView detail=label("Windows yardımcısında telefonu 1 metre uzakta tutarak kalibre edin. Sinyal engellerden etkilenebilir.",14,GRAY,false);detail.setPadding(dp(4),0,dp(4),0);add(card,detail,-2,13);
