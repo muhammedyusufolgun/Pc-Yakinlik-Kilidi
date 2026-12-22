@@ -26,6 +26,6 @@ Bluetooth sinyal gücü (RSSI) metre cinsinden kesin ölçüm değildir. Telefon
 Android yalnızca seçilmiş, eşleştirilmiş bilgisayardan şifreli Bluetooth RFCOMM bağlantısı kabul eder. BLE yayınındaki rastgele oturum tanımlayıcı her bağlantıda değişir. Windows, eşik ve bağlantı kararını kendi tarafında verir ve etkileşimli Windows oturumunda LockWorkStation API'sini çağırır. Uzaktan kilit açma, kimlik bilgisi toplama ve internet izni yoktur.
 
 ## Derleme
-GitHub Actions otomatik olarak Android SDK 35 / Gradle 8.9 ile APK, .NET 8 ile Windows x64 yardımcısı oluşturur. Uygulama Android 8.0+ hedeflenerek geliştirilmiştir; telefon/PC üzerinde gerçek donanım testleri ayrıca gereklidir.
+GitHub Actions otomatik olarak Android SDK 35 / Gradle 8.9 ile APK, .NET 8 ile Windows x64 yardımcısı oluşturur. Uygulama Android 8.1+ hedeflenerek geliştirilmiştir; telefon/PC üzerinde gerçek donanım testleri ayrıca gereklidir.
 
 Muhammed Yusuf OLGUN

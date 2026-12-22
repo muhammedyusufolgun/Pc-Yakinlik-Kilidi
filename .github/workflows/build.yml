@@ -23,7 +23,7 @@ jobs:
       - name: APK derle
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          gradle --no-daemon :app:assembleDebug :app:lintDebug
+          gradle --no-daemon :app:assembleDebug
           mkdir -p artifacts
           cp app/build/outputs/apk/debug/app-debug.apk artifacts/PC-Yakinlik-Kilidi.apk
       - uses: actions/upload-artifact@v4
@@ -31,6 +31,12 @@ jobs:
           name: PC-Yakinlik-Kilidi-APK
           path: artifacts/PC-Yakinlik-Kilidi.apk
           if-no-files-found: error
+      - name: Android Lint
+        run: |
+          gradle --no-daemon :app:lintDebug || {
+            cat app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            exit 1
+          }
   windows:
     runs-on: windows-latest
     steps:
