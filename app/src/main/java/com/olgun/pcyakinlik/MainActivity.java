@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private boolean permissions(){if(Build.VERSION.SDK_INT>=31 && (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)!=PackageManager.PERMISSION_GRANTED)){
         requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE},5);return false;}return true;}
     private BluetoothAdapter adapter(){BluetoothManager m=getSystemService(BluetoothManager.class);return m==null?null:m.getAdapter();}
+    @android.annotation.SuppressLint("MissingPermission")
     private void chooseDevice(){
         if(MonitorService.running){toast("Bilgisayar değiştirmek için önce korumayı durdurun.");return;}
         if(!permissions())return;
@@ -76,6 +77,7 @@ public class MainActivity extends Activity {
             getPreferences(0).edit().putString("address",address).putString("name",name).apply();render();
         }).setNegativeButton("İptal",null).show();
     }
+    @android.annotation.SuppressLint("MissingPermission")
     private void toggle(){
         if(MonitorService.running){stopService(new Intent(this,MonitorService.class));return;}
         if(!permissions())return;

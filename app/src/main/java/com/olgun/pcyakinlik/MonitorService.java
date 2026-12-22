@@ -26,7 +26,7 @@ public class MonitorService extends Service {
     @Override public int onStartCommand(Intent i,int flags,int startId){
         if(worker!=null)return START_NOT_STICKY;
         String allowed=i==null?null:i.getStringExtra("address");
-        if(allowed==null){stopSelf();return START_NOT_STICKY;}
+        if(allowed==null || (Build.VERSION.SDK_INT>=31 && (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)!=android.content.pm.PackageManager.PERMISSION_GRANTED || checkSelfPermission(android.Manifest.permission.BLUETOOTH_ADVERTISE)!=android.content.pm.PackageManager.PERMISSION_GRANTED))){stopSelf();return START_NOT_STICKY;}
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("guard","PC Yakınlık Kilidi",NotificationManager.IMPORTANCE_LOW));
         PendingIntent pi=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -34,6 +34,7 @@ public class MonitorService extends Service {
         startForeground(10,n);running=true;status="Bilgisayar bağlantısı bekleniyor";
         worker=new Thread(()->runGuard(allowed),"BluetoothGuard");worker.start();return START_NOT_STICKY;
     }
+    @android.annotation.SuppressLint("MissingPermission")
     private void runGuard(String allowed){
         try{
             BluetoothAdapter a=getSystemService(BluetoothManager.class).getAdapter();
@@ -61,6 +62,7 @@ public class MonitorService extends Service {
         }catch(Exception e){if(!stop)status="Bluetooth hatası: korumayı yeniden başlatın";}
         finally{stopAd();closePeer();closeServer();connected=false;running=false;if(!stop)stopSelf();}
     }
+    @android.annotation.SuppressLint("MissingPermission")
     private void startAd(byte[] token)throws IOException,InterruptedException{
         CountDownLatch done=new CountDownLatch(1);int[] result={-1};
         callback=new AdvertiseCallback(){@Override public void onStartSuccess(AdvertiseSettings s){result[0]=0;done.countDown();}
@@ -70,6 +72,7 @@ public class MonitorService extends Service {
         advertiser.startAdvertising(cfg,data,callback);
         if(!done.await(8,TimeUnit.SECONDS)||result[0]!=0)throw new IOException("BLE yayın başlatılamadı");
     }
+    @android.annotation.SuppressLint("MissingPermission")
     private void stopAd(){AdvertiseCallback c=callback;callback=null;if(c!=null&&advertiser!=null)try{advertiser.stopAdvertising(c);}catch(Exception ignored){}}
     private void closePeer(){BluetoothSocket s=peer;peer=null;if(s!=null)try{s.close();}catch(IOException ignored){}}
     private void closeServer(){BluetoothServerSocket s=server;server=null;if(s!=null)try{s.close();}catch(IOException ignored){}}
