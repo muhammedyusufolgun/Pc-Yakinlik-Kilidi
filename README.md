@@ -1,6 +1,6 @@
-# PC Yakınlık Kilidi 1.1.1 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.2.0 — Windows Dinamik Kilit
 
-Bu sürümde **Windows yardımcı uygulaması, sürekli arka plan hizmeti ve 1 metre kalibrasyonu kaldırıldı.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
+**Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
 ## Android APK
 [GitHub Actions](https://github.com/muhammedyusufolgun/Pc-Yakinlik-Kilidi/actions) bölümüne gidin, başarılı **Android APK derle** çalışmasını açın ve PC-Yakinlik-Kilidi-APK ZIP arşivinden PC-Yakinlik-Kilidi.apk dosyasını çıkarın. Bu geliştirme sürümü debug imzalıdır. Eski APK farklı debug imzası ile oluşturulduysa önce kaldırılması gerekebilir.
@@ -25,3 +25,7 @@ Muhammed Yusuf OLGUN
 
 ## 1.1.1
 Beyaz zemin, monitör içinde mavi Bluetooth simgesi ve altta ortalanmış siyah Kilit yazılı yeni adaptif uygulama ikonu.
+
+## 1.2.0 — Kilitleme mesafesi hedefleri
+
+1, 3 ve 5 metre hedefi seçilebilir. Her hedef ve eşleştirilmiş bilgisayar için hassasiyet ayrı saklanır; her profil Microsoft'un önerdiği -10 değişim eşiğinden başlar. Uygulama metreyi ölçmez ve Windows'a ayarı otomatik göndermez. Kural XML'ini kopyalayın veya paylaşın. Windows'ta yönetici yetkisiyle desteklenen Grup İlkesi düzenleyicisinden Bilgisayar Yapılandırması > Yönetim Şablonları > Windows Bileşenleri > Windows Hello for Business > Configure dynamic lock factors ilkesine kuralı girin. Kurumsal cihazlarda BT yöneticisiyle çalışın. Gerçek hedef mesafeyi oturum boşta iken test edin; daha erken/geç kilitle düğmeleri göreli rssiMaxDelta değerini ikişer birim değiştirir. Bu değerler metre değildir. Windows Home'da ilke düzenleyicisi bulunmayabilir. Kullanıcı test onayı yalnızca beyanı kaydeder, otomatik doğrulama yapmaz. Mesafe kalibrasyonu ve güvenlik için fiziksel test gerekir.
