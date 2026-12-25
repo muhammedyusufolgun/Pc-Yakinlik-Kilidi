@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.1.0 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.1.1 — Windows Dinamik Kilit
 
 Bu sürümde **Windows yardımcı uygulaması, sürekli arka plan hizmeti ve 1 metre kalibrasyonu kaldırıldı.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -22,3 +22,6 @@ Resmî kaynaklar:
 Android uygulaması internet, konum, arka plan hizmeti, BLE reklamı veya bildirim izni istemez. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
 
 Muhammed Yusuf OLGUN
+
+## 1.1.1
+Beyaz zemin, monitör içinde mavi Bluetooth simgesi ve altta ortalanmış siyah Kilit yazılı yeni adaptif uygulama ikonu.
