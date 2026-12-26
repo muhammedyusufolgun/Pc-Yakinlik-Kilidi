@@ -6,10 +6,18 @@ import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.SystemClock;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import android.content.Intent;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,11 +38,36 @@ public class MainActivity extends Activity {
         BG=0xfff8fafc, GREEN=0xff15803d, LINE=0xffdce4ed;
     private TextView status, selected, windowsStatus;
     private Button confirm;
-    private final Button[] distanceButtons=new Button[3];
-    private static final int[] DISTANCES={1,3,5};
-    private TextView deltaLabel, distanceStatus;
-    private Button confirmDistance;
-    private int targetMeters=1, signalDelta=DistancePolicy.DEFAULT_DELTA;
+    private TextView proximityStatus;
+    private LinearLayout gaugeFrame;
+    private final View[] bars=new View[4];
+    private static final int[] BAR_COLORS={0xffa7e6a3,0xfff9dd4c,0xfffb923c,0xffef4444};
+    private final ProximityTracker tracker=new ProximityTracker();
+    private final Handler proximityHandler=new Handler(Looper.getMainLooper());
+    private BluetoothLeScanner scanner;
+    private ScanCallback scanCallback;
+    private boolean foreground=false, scanning=false, scanAttempted=false;
+    private boolean scanFailed=false, scanExpired=false;
+    private long scanStarted=0, alarmEnd=0;
+    private ToneGenerator tone;
+    private final Runnable proximityTick=new Runnable(){
+        public void run(){
+            if(!foreground)return;
+            if(scanning&&SystemClock.elapsedRealtime()-scanStarted>=180000L){
+                stopScan();scanExpired=true;
+            }
+            refreshGauge();
+            proximityHandler.postDelayed(this,250);
+        }
+    };
+    private final Runnable alarmBeat=new Runnable(){
+        public void run(){
+            if(!foreground||tone==null||SystemClock.elapsedRealtime()>=alarmEnd){stopAlarm();return;}
+            try{tone.startTone(ToneGenerator.TONE_PROP_BEEP,145);}catch(RuntimeException ignored){stopAlarm();return;}
+            proximityHandler.postDelayed(this,330);
+        }
+    };
+    private final Runnable alarmStop=()->stopAlarm();
     private String address="", name="";
     private boolean reportedEnabled;
     private final Handler refresh=new Handler(Looper.getMainLooper());
@@ -85,7 +118,6 @@ public class MainActivity extends Activity {
         address=getPreferences(0).getString("address","");
         name=getPreferences(0).getString("name","");
         reportedEnabled=getPreferences(0).getBoolean("native_lock_reported_enabled",false);
-        loadDistanceProfile();
 
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(10),dp(18),dp(8));root.setBackgroundColor(BG);
@@ -97,17 +129,22 @@ public class MainActivity extends Activity {
         ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_lock);logo.setContentDescription(null);
         LinearLayout.LayoutParams image=new LinearLayout.LayoutParams(dp(60),dp(60));image.gravity=Gravity.CENTER_HORIZONTAL;body.addView(logo,image);
         add(body,label("Windows Dinamik Kilit",20,INK,true),-2,9);
-        add(body,label("Bilgisayara ek yazılım kurulmaz",13,GREEN,true),-2,4);
 
         LinearLayout device=panel();add(body,device,-2,15);
         status=label("Bluetooth kontrol ediliyor",16,INK,true);add(device,status,-2,0);
         selected=label("Bilgisayar seçilmedi",14,GRAY,false);add(device,selected,-2,5);
-        Button pair=button("Bluetooth Eşleştirme",0xffe0f2fe,0xff0369a1);add(device,pair,-2,14);
-        pair.setOnClickListener(v->openBluetoothSettings());
-        Button select=button("Eşleşmiş Bilgisayarı Seç",BLUE,Color.WHITE);add(device,select,-2,8);
-        select.setOnClickListener(v->chooseDevice());
+        LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.HORIZONTAL);
+        Button pair=button("Bluetooth Eşleştirme",0xffe0f2fe,0xff0369a1);
+        Button select=button("Eşleşmiş Bilgisayarı Seç",BLUE,Color.WHITE);
+        for(Button b:new Button[]{pair,select}){
+            b.setTextSize(12.5f);b.setMinHeight(dp(54));b.setPadding(dp(5),dp(8),dp(5),dp(8));
+        }
+        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(58),1);
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(58),1);right.leftMargin=dp(8);
+        buttons.addView(pair,left);buttons.addView(select,right);add(device,buttons,-2,14);
+        pair.setOnClickListener(v->openBluetoothSettings());select.setOnClickListener(v->chooseDevice());
 
-        buildDistancePanel(body);
+        buildProximityPanel(body);
 
         LinearLayout guide=panel();add(body,guide,-2,13);
         TextView guideHeading=label("Windows 10 / 11 kurulumu",16,INK,true);guideHeading.setGravity(Gravity.START);add(guide,guideHeading,-2,0);
@@ -118,143 +155,159 @@ public class MainActivity extends Activity {
         confirm=button("Windows'ta etkinleştirdim",0xffe0f2fe,0xff0369a1);add(guide,confirm,-2,8);
         confirm.setOnClickListener(v->confirmWindowsSetting());
 
-        TextView note=label("Kilidi Windows yönetir. APK kapalıyken de Dinamik Kilit çalışabilir. Mesafe ve gecikme Windows’a bağlıdır. 1, 3 ve 5 m seçimleri kalibrasyon hedefleridir; kesin metre veya anlık kilit garanti edilemez. Uzaklaşırken Windows + L en güvenli yöntemdir.",13,GRAY,false);
+        TextView note=label("Kilidi Windows Dinamik Kilit yönetir. 2 m gösterge hedefi yaklaşık olup yalnızca eşleşmiş bilgisayarın BLE yayını algılandığında ölçüm yapılır. Sesli uyarı uygulama açıkken çalışabilir; Windows oturum kilidi tam 2 metrede veya anlık garanti edilemez. Ayrılırken Windows + L kullanın.",13,GRAY,false);
         note.setGravity(Gravity.START);note.setPadding(dp(10),dp(4),dp(10),dp(4));add(body,note,-2,12);
         TextView sig=label("Muhammed Yusuf OLGUN",13,0xffa1a1aa,false);sig.setMinHeight(dp(30));add(root,sig,-2,0);
         setContentView(root);render();
     }
 
-    private String profileKey(String suffix){
-        return "distance_"+(address.isEmpty()?"unselected":address)+"_"+suffix;
-    }
-    private SharedPreferences prefs(){return getPreferences(0);}
-    private void loadDistanceProfile(){
-        targetMeters=DistancePolicy.target(prefs().getInt(profileKey("target"),1));
-        signalDelta=DistancePolicy.clamp(prefs().getInt(profileKey("delta_"+targetMeters),DistancePolicy.DEFAULT_DELTA));
-    }
-    private void selectDistance(int meters){
-        targetMeters=DistancePolicy.target(meters);
-        prefs().edit().putInt(profileKey("target"),targetMeters).apply();
-        signalDelta=DistancePolicy.clamp(prefs().getInt(profileKey("delta_"+targetMeters),DistancePolicy.DEFAULT_DELTA));
-        refreshDistancePanel();
-    }
-    private void setDelta(int delta){
-        signalDelta=DistancePolicy.clamp(delta);
-        prefs().edit().putInt(profileKey("delta_"+targetMeters),signalDelta).apply();
-        refreshDistancePanel();
-    }
-    private LinearLayout buttonRow(){
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);return row;
-    }
-    private void rowButton(LinearLayout row,Button b,int leftMargin){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.leftMargin=dp(leftMargin);
-        b.setMinHeight(dp(52));b.setPadding(dp(6),dp(7),dp(6),dp(7));b.setTextSize(13);row.addView(b,p);
-    }
-    private void buildDistancePanel(LinearLayout body){
+    private void buildProximityPanel(LinearLayout body){
         LinearLayout card=panel();add(body,card,-2,13);
-        TextView h=label("Kilitleme Mesafesi",18,INK,true);h.setGravity(Gravity.START);add(card,h,-2,0);
-        TextView sub=label("Yaklaşık kalibrasyon hedefi • Windows Grup İlkesi",13,GRAY,false);sub.setGravity(Gravity.START);add(card,sub,-2,4);
-
-        LinearLayout choices=buttonRow();
-        for(int i=0;i<DISTANCES.length;i++){
-            final int meters=DISTANCES[i];
-            Button b=button(meters+" m",0xffe0f2fe,0xff0369a1);
-            distanceButtons[i]=b;rowButton(choices,b,i==0?0:8);b.setOnClickListener(v->selectDistance(meters));
+        TextView heading=label("Kilitleme Mesafesi",18,INK,true);add(card,heading,-2,0);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER);
+        TextView zero=label("0",15,Color.BLACK,true), two=label("2m",15,Color.BLACK,true);
+        LinearLayout.LayoutParams zeroP=new LinearLayout.LayoutParams(-2,-2);zeroP.rightMargin=dp(8);row.addView(zero,zeroP);
+        gaugeFrame=new LinearLayout(this);gaugeFrame.setOrientation(LinearLayout.HORIZONTAL);
+        gaugeFrame.setGravity(Gravity.CENTER);gaugeFrame.setPadding(dp(3),dp(3),dp(3),dp(3));gaugeFrame.setBackground(bg(Color.WHITE,5,0xff334155));
+        for(int i=0;i<4;i++){
+            View box=new View(this);bars[i]=box;
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(28),dp(28));p.leftMargin=dp(i==0?0:3);gaugeFrame.addView(box,p);
         }
-        add(card,choices,-2,12);
-        deltaLabel=label("",14,INK,true);add(card,deltaLabel,-2,13);
-
-        LinearLayout adjusts=buttonRow();
-        Button early=button("Daha erken kilitle",0xffe0f2fe,0xff0369a1);
-        Button late=button("Daha geç kilitle",0xffe0f2fe,0xff0369a1);
-        rowButton(adjusts,early,0);rowButton(adjusts,late,8);add(card,adjusts,-2,8);
-        early.setOnClickListener(v->setDelta(DistancePolicy.earlier(signalDelta)));
-        late.setOnClickListener(v->setDelta(DistancePolicy.later(signalDelta)));
-
-        Button reset=button("Varsayılan hassasiyet (-10)",0xfff1f5f9,INK);add(card,reset,-2,7);
-        reset.setOnClickListener(v->setDelta(DistancePolicy.DEFAULT_DELTA));
-
-        TextView calibration=label("Her mesafe için Windows varsayılanından başlayın. Hedef mesafede test edin; çok erken kilitleniyorsa daha geç, geç kilitleniyorsa daha erken seçin. Her değişiklikten sonra kuralı Windows'a uygulayın.",13,GRAY,false);
-        calibration.setGravity(Gravity.START);add(card,calibration,-2,10);
-
-        Button guide=button("Windows'ta mesafe kuralını uygula",BLUE,Color.WHITE);add(card,guide,-2,12);
-        guide.setOnClickListener(v->showDistanceInstructions());
-        LinearLayout export=buttonRow();
-        Button copy=button("XML kopyala",0xffe0f2fe,0xff0369a1);
-        Button share=button("Kuralı paylaş",0xffe0f2fe,0xff0369a1);
-        rowButton(export,copy,0);rowButton(export,share,8);add(card,export,-2,8);
-        copy.setOnClickListener(v->copyRule());share.setOnClickListener(v->shareRule());
-
-        distanceStatus=label("",13,GRAY,false);add(card,distanceStatus,-2,12);
-        confirmDistance=button("Windows'ta uyguladım ve test ettim",0xfff1f5f9,INK);add(card,confirmDistance,-2,8);
-        confirmDistance.setOnClickListener(v->recordDistanceTest());
-        refreshDistancePanel();
+        row.addView(gaugeFrame,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams twoP=new LinearLayout.LayoutParams(-2,-2);twoP.leftMargin=dp(8);row.addView(two,twoP);
+        add(card,row,-2,9);
+        proximityStatus=label("Ölçüm bekleniyor",12,GRAY,false);add(card,proximityStatus,-2,7);
+        row.setOnClickListener(v->retryScan());row.setContentDescription("2 metre hedef göstergesi. Yeniden ölçmek için dokunun.");
+        refreshGauge();
     }
-
-    private void refreshDistancePanel(){
-        if(deltaLabel==null)return;
-        for(int i=0;i<DISTANCES.length;i++){
-            Button b=distanceButtons[i];boolean active=DISTANCES[i]==targetMeters;
-            b.setBackground(bg(active?BLUE:0xffe0f2fe,12,0));
-            b.setTextColor(active?Color.WHITE:0xff0369a1);
-            b.setSelected(active);
+    private boolean scanPermitted(){
+        return permitted()&&checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+            &&(Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED);
+    }
+    private void retryScan(){
+        stopScan();stopAlarm();scanAttempted=false;scanFailed=false;scanExpired=false;
+        if(!isSelectedBonded()){toast("Önce eşleşmiş bilgisayarı seçin.");refreshGauge();return;}
+        startScanIfPossible(true);
+    }
+    private void requestScanPermission(){
+        ArrayList<String> missing=new ArrayList<>();
+        if(Build.VERSION.SDK_INT>=31){
+            if(checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.BLUETOOTH_CONNECT);
+            if(checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.BLUETOOTH_SCAN);
         }
-        deltaLabel.setText("Hedef: "+targetMeters+" m  •  RSSI değişim eşiği: "+signalDelta);
-        int appliedTarget=prefs().getInt(profileKey("tested_target"),0);
-        int appliedDelta=prefs().getInt(profileKey("tested_delta"),DistancePolicy.DEFAULT_DELTA);
-        if(appliedTarget==targetMeters && appliedDelta==signalDelta){
-            distanceStatus.setText("Bu hedef için kullanıcı test onayı var. Windows'tan doğrulanmadı.");
-        }else if(appliedTarget!=0){
-            distanceStatus.setText("Son kullanıcı test onayı: "+appliedTarget+" m / RSSI "+appliedDelta+". Bu seçimi Windows'ta ayrıca uygulayın.");
+        if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            missing.add(Manifest.permission.ACCESS_FINE_LOCATION);
+            missing.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+        if(missing.isEmpty())return;
+        new AlertDialog.Builder(this).setTitle("Yakınlık ölçümü")
+            .setMessage("Android, Bluetooth sinyalinden yaklaşık mesafe hesaplamak için yakındaki cihaz ve konum izni isteyebilir. GPS kullanılmaz. Yalnızca seçilmiş bilgisayarın Bluetooth yayını değerlendirilir. İzin olmadan Windows Dinamik Kilit bağımsız çalışır.")
+            .setPositiveButton("İzin ver",(d,w)->requestPermissions(missing.toArray(new String[0]),8))
+            .setNegativeButton("Şimdi değil",null).show();
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void startScanIfPossible(boolean askPermission){
+        if(!foreground||scanning||!isSelectedBonded()){refreshGauge();return;}
+        if(!scanPermitted()){
+            if(askPermission)requestScanPermission();
+            refreshGauge();return;
+        }
+        if(scanAttempted)return;
+        scanAttempted=true;scanFailed=false;scanExpired=false;tracker.reset();
+        try{
+            BluetoothAdapter a=adapter();if(a==null||!a.isEnabled())return;
+            scanner=a.getBluetoothLeScanner();
+            if(scanner==null||!BluetoothAdapter.checkBluetoothAddress(address)){scanFailed=true;refreshGauge();return;}
+            final String target=address;
+            final ScanCallback cb=new ScanCallback(){
+                @Override public void onScanResult(int type,ScanResult result){
+                    acceptScan(this,target,result);
+                }
+                @Override public void onBatchScanResults(List<ScanResult> results){
+                    for(ScanResult result:results)acceptScan(this,target,result);
+                }
+                @Override public void onScanFailed(int error){
+                    proximityHandler.post(()->{
+                        if(scanCallback!=this)return;
+                        stopScan();scanFailed=true;refreshGauge();
+                    });
+                }
+            };
+            scanCallback=cb;scanning=true;scanStarted=SystemClock.elapsedRealtime();
+            ScanFilter filter=new ScanFilter.Builder().setDeviceAddress(target).build();
+            ScanSettings settings=new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
+            scanner.startScan(Collections.singletonList(filter),settings,cb);
+        }catch(RuntimeException ex){stopScan();scanFailed=true;}
+        refreshGauge();
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void acceptScan(ScanCallback source,String target,ScanResult result){
+        try{if(result.getDevice()==null||!target.equalsIgnoreCase(result.getDevice().getAddress()))return;}
+        catch(SecurityException e){return;}
+        final int rssi=result.getRssi();
+        proximityHandler.post(()->{
+            if(!foreground||!scanning||scanCallback!=source||!address.equalsIgnoreCase(target))return;
+            // Only the selected paired device's matching address is evaluated.
+            if(tracker.observe(rssi,SystemClock.elapsedRealtime()))startAlarm();
+            refreshGauge();
+        });
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void stopScan(){
+        BluetoothLeScanner old=scanner;ScanCallback cb=scanCallback;
+        scanCallback=null;scanner=null;scanning=false;tracker.reset();
+        if(old!=null&&cb!=null)try{old.stopScan(cb);}catch(RuntimeException ignored){}
+    }
+    private void startAlarm(){
+        stopAlarm();
+        try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,80);}
+        catch(RuntimeException ignored){tone=null;return;}
+        alarmEnd=SystemClock.elapsedRealtime()+2000;
+        proximityHandler.post(alarmBeat);proximityHandler.postDelayed(alarmStop,2000);
+    }
+    private void stopAlarm(){
+        proximityHandler.removeCallbacks(alarmBeat);proximityHandler.removeCallbacks(alarmStop);
+        alarmEnd=0;
+        ToneGenerator old=tone;tone=null;
+        if(old!=null){try{old.stopTone();old.release();}catch(RuntimeException ignored){}}
+    }
+    private void refreshGauge(){
+        if(proximityStatus==null)return;
+        long now=SystemClock.elapsedRealtime();
+        boolean live=tracker.hasSignal(now);
+        if(!live)tracker.expire(now);
+        int active=live?tracker.bin():-1;
+        boolean blink=live&&tracker.isFar()&&((now/350)%2==0);
+        for(int i=0;i<bars.length;i++){
+            if(bars[i]==null)continue;
+            int color=(i==3&&blink)?0xffffe4e6:BAR_COLORS[i];
+            bars[i].setBackground(bg(color,2,i==active?0xff111827:0));
+        }
+        if(live){
+            proximityStatus.setText(String.format(Locale.forLanguageTag("tr-TR"),"Yaklaşık sinyal mesafesi: %.1f m",tracker.metres()));
+            proximityStatus.setTextColor(tracker.isFar()?0xffb91c1c:GRAY);
         }else{
-            distanceStatus.setText("Henüz test onayı yok. Telefon seçimi Windows ayarını otomatik değiştirmez.");
+            proximityStatus.setTextColor(GRAY);
+            if(address.isEmpty())proximityStatus.setText("Bilgisayar seçilmedi");
+            else if(!scanPermitted())proximityStatus.setText("Ölçüm izni için göstergeye dokunun");
+            else if(scanExpired)proximityStatus.setText("Ölçüm sona erdi · tekrar ölçmek için dokunun");
+            else if(scanFailed)proximityStatus.setText("BLE ölçümü kullanılamıyor · tekrar denemek için dokunun");
+            else if(scanning)proximityStatus.setText("Bilgisayardan BLE sinyali bekleniyor");
+            else proximityStatus.setText("Canlı ölçüm yok · Windows Dinamik Kilit bağımsız");
         }
     }
-    private String rule(){return DistancePolicy.xml(signalDelta);}
-    private String windowsInstructions(){
-        return "Hedef: "+targetMeters+" m (yaklaşık)\nRSSI değişim eşiği: "+signalDelta+"\n\n"
-            +"1. Grup İlkesi düzenleyicisini destekleyen Windows sürümünde yönetici yetkisiyle gpedit.msc açın. Kurumsal bilgisayarda BT yöneticinize başvurun.\n\n"
-            +"2. Bilgisayar Yapılandırması → Yönetim Şablonları → Windows Bileşenleri → İş için Windows Hello (Windows Hello for Business) → Configure dynamic lock factors (Dinamik kilit faktörlerini yapılandır) ilkesini açın.\n\n"
-            +"3. İlkeyi etkinleştirin ve sinyal kuralı alanına aşağıdaki XML'i girin. Kaydedin, Windows ilkesinin uygulanmasını sağlayın ve Dinamik Kilit'i açın.\n\n"
-            +rule()+"\n\n"
-            +"4. Eşleştirilmiş telefonla oturum boşta iken hedef mesafede ve biraz ilerisinde test edin. Çok yakınken kilitlenirse daha geç, geç kilitlenirse daha erken ayarlayın. Yeni kuralı tekrar uygulayın.\n\n"
-            +"Windows Home'da Grup İlkesi düzenleyicisi bulunmayabilir. Kurum ilkelerini değiştirmeyin. Kesin metre ve anlık kilit garantisi yoktur. Ayrılırken Windows + L kullanın.\n\n"
-            +"Microsoft: https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/hello-feature-dynamic-lock";
-    }
-    private void showDistanceInstructions(){
-        new AlertDialog.Builder(this).setTitle(targetMeters+" m hedefi: Windows ayarı")
-            .setMessage(windowsInstructions())
-            .setPositiveButton("XML kopyala",(d,w)->copyRule())
-            .setNeutralButton("Paylaş",(d,w)->shareRule())
-            .setNegativeButton("Kapat",null).show();
-    }
-    private void copyRule(){
-        ClipboardManager manager=getSystemService(ClipboardManager.class);
-        if(manager==null){toast("Pano açılamadı.");return;}
-        manager.setPrimaryClip(ClipData.newPlainText("Dinamik Kilit XML",rule()));
-        toast("XML kuralı kopyalandı. Windows Grup İlkesi'ne elle uygulayın.");
-    }
-    private void shareRule(){
-        Intent send=new Intent(Intent.ACTION_SEND);
-        send.setType("text/plain");send.putExtra(Intent.EXTRA_SUBJECT,"PC Yakınlık Kilidi - "+targetMeters+" m");
-        send.putExtra(Intent.EXTRA_TEXT,windowsInstructions());
-        try{startActivity(Intent.createChooser(send,"Windows kuralını paylaş"));}
-        catch(Exception e){toast("Paylaşım uygulaması bulunamadı.");}
-    }
-    private void recordDistanceTest(){
-        if(!isSelectedBonded()){toast("Önce eşleşmiş bilgisayarı seçin.");return;}
-        final int meters=targetMeters, delta=signalDelta;
-        new AlertDialog.Builder(this).setTitle("Mesafe test onayı")
-            .setMessage("Windows'ta "+meters+" m hedefinin RSSI "+delta+" kuralını elle uyguladınız ve gerçek mesafe testini yaptınız mı? Bu yalnızca sizin test beyanınızdır.")
-            .setPositiveButton("Uyguladım ve test ettim",(d,w)->{
-                prefs().edit().putInt(profileKey("tested_target"),meters)
-                    .putInt(profileKey("tested_delta"),delta).apply();
-                refreshDistancePanel();
-            }).setNegativeButton("İptal",null).show();
-    }
 
-    @Override protected void onResume(){super.onResume();refresh.removeCallbacks(update);refresh.post(update);}
-    @Override protected void onPause(){refresh.removeCallbacks(update);super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;scanAttempted=false;scanExpired=false;scanFailed=false;
+        refresh.removeCallbacks(update);refresh.post(update);
+        proximityHandler.removeCallbacks(proximityTick);proximityHandler.post(proximityTick);
+        startScanIfPossible(false);
+    }
+    @Override protected void onPause(){
+        foreground=false;refresh.removeCallbacks(update);proximityHandler.removeCallbacks(proximityTick);
+        stopScan();stopAlarm();super.onPause();
+    }
+    @Override protected void onDestroy(){stopScan();stopAlarm();super.onDestroy();}
     private BluetoothAdapter adapter(){BluetoothManager m=getSystemService(BluetoothManager.class);return m==null?null:m.getAdapter();}
     private boolean permitted(){return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
     private void openBluetoothSettings(){
@@ -291,8 +344,9 @@ public class MainActivity extends Activity {
                 try{
                     BluetoothDevice device=devices.get(i);
                     if(!device.getAddress().equalsIgnoreCase(address))reportedEnabled=false;
+                    stopScan();stopAlarm();scanAttempted=false;scanFailed=false;scanExpired=false;
                     address=device.getAddress();String n=device.getName();name=n==null?address:n;
-                    save();loadDistanceProfile();refreshDistancePanel();render();
+                    save();render();startScanIfPossible(true);
                 }catch(SecurityException e){toast("Bluetooth izni gerekli.");}
             }).setNegativeButton("İptal",null).show();
         }catch(SecurityException e){toast("Bluetooth izni gerekli.");}
@@ -303,6 +357,9 @@ public class MainActivity extends Activity {
             if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)chooseDevice();
             else toast("Eşleşmiş bilgisayarları görmek için Bluetooth izni gerekir.");
             render();
+        }else if(requestCode==8){
+            scanAttempted=false;scanFailed=false;scanExpired=false;
+            startScanIfPossible(false);refreshGauge();
         }
     }
 
@@ -353,7 +410,9 @@ public class MainActivity extends Activity {
         confirm.setText(reportedEnabled?"Kurulum onayını kaldır":"Windows'ta etkinleştirdim");
         confirm.setEnabled(paired||reportedEnabled);
         confirm.setAlpha(confirm.isEnabled()?1f:.55f);
-        if(confirmDistance!=null){confirmDistance.setEnabled(paired);confirmDistance.setAlpha(paired?1f:.55f);}
+        if(!paired&&scanning){stopScan();stopAlarm();}
+        if(paired&&!scanning&&!scanAttempted)startScanIfPossible(false);
+        refreshGauge();
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 }

@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.2.0 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.3.0 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -19,13 +19,13 @@ Resmî kaynaklar:
 - https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/hello-feature-dynamic-lock
 - https://support.microsoft.com/en-gb/accounts-billing/security/sign-in-options-in-windows
 
-Android uygulaması internet, konum, arka plan hizmeti, BLE reklamı veya bildirim izni istemez. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
+Android uygulaması internet, arka plan hizmeti, BLE reklamı veya bildirim izni istemez. BLE sinyalini okumak için Android yakın cihaz ve konum izinleri gerekir; GPS kullanılmaz. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
 
 Muhammed Yusuf OLGUN
 
 ## 1.1.1
 Beyaz zemin, monitör içinde mavi Bluetooth simgesi ve altta ortalanmış siyah Kilit yazılı yeni adaptif uygulama ikonu.
 
-## 1.2.0 — Kilitleme mesafesi hedefleri
+## 1.3.0 — Sabit 2 m hedef göstergesi
 
-1, 3 ve 5 metre hedefi seçilebilir. Her hedef ve eşleştirilmiş bilgisayar için hassasiyet ayrı saklanır; her profil Microsoft'un önerdiği -10 değişim eşiğinden başlar. Uygulama metreyi ölçmez ve Windows'a ayarı otomatik göndermez. Kural XML'ini kopyalayın veya paylaşın. Windows'ta yönetici yetkisiyle desteklenen Grup İlkesi düzenleyicisinden Bilgisayar Yapılandırması > Yönetim Şablonları > Windows Bileşenleri > Windows Hello for Business > Configure dynamic lock factors ilkesine kuralı girin. Kurumsal cihazlarda BT yöneticisiyle çalışın. Gerçek hedef mesafeyi oturum boşta iken test edin; daha erken/geç kilitle düğmeleri göreli rssiMaxDelta değerini ikişer birim değiştirir. Bu değerler metre değildir. Windows Home'da ilke düzenleyicisi bulunmayabilir. Kullanıcı test onayı yalnızca beyanı kaydeder, otomatik doğrulama yapmaz. Mesafe kalibrasyonu ve güvenlik için fiziksel test gerekir.
+Önceki 1/3/5 m kalibrasyon, RSSI ayarı, XML, paylaşım ve uygulama onayları kaldırıldı. İki eşleştirme düğmesi aynı satırda. Gösterge dört renkli kareden oluşur. Uygulama görünürken seçili eşleşmiş bilgisayara ait BLE adresinden alınabilen RSSI sinyali, kalibrasyonsuz varsayımsal -59 dBm/1 m referansı ve yol kaybı modeliyle tahmini mesafeye çevrilir. Yaklaşık 2 m üzeri, birkaç ölçümle doğrulanınca kırmızı yanıp söner ve medya ses düzeyi uygunken yaklaşık iki saniye aralıklı uyarı sesi çıkar. Yakınlaşınca uyarı yeniden kurulabilir. Ölçüm bulunmazsa gösterge canlı sonuç iddia etmez; BLE yayını ve adres uyumu Windows donanımına bağlıdır. Üç dakikalık ölçüm oturumu biterse göstergeye dokunarak yeniden başlatılabilir. Uygulama arka planda BLE taramaz; Windows Dinamik Kilit bağımsız çalışır. Windows+L komutu telefondan gönderilmez; Windows kendi sinyal eşiği ve oturum boşta kalma koşullarına göre kilitler. Kesin 2 m, uyarı veya kilit garantisi yoktur. Fiziksel cihaz testi gerekir.

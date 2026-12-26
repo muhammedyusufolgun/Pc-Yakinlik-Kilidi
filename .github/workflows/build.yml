@@ -20,11 +20,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Mesafe kuralı birim testi
+      - name: Yakınlık gösterge birim testi
         run: |
           mkdir -p /tmp/pc-lock-tests
-          javac -encoding UTF-8 -d /tmp/pc-lock-tests app/src/main/java/com/olgun/pcyakinlik/DistancePolicy.java tests/DistancePolicyTest.java
-          java -cp /tmp/pc-lock-tests com.olgun.pcyakinlik.DistancePolicyTest
+          javac -encoding UTF-8 -d /tmp/pc-lock-tests app/src/main/java/com/olgun/pcyakinlik/ProximityTracker.java tests/ProximityTrackerTest.java
+          java -cp /tmp/pc-lock-tests com.olgun.pcyakinlik.ProximityTrackerTest
       - name: APK derle
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
