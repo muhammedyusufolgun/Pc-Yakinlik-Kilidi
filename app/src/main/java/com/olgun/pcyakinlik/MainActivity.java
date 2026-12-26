@@ -20,6 +20,7 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -37,7 +38,7 @@ public class MainActivity extends Activity {
     private static final int BLUE=0xff0284c7, INK=0xff172334, GRAY=0xff667085,
         BG=0xfff8fafc, GREEN=0xff15803d, LINE=0xffdce4ed;
     private TextView status, selected;
-    private Button lockButton;
+    private Button pairButton,lockButton;
     private HidLockController hidLock;
     private boolean hidDiscoveryPending=false, resumeHidPairing=false;
     private boolean hidWasConnected=false, hidLost=false, disconnectReceiverRegistered=false, alarmLockSent=false;
@@ -149,9 +150,13 @@ public class MainActivity extends Activity {
         status=label("Bluetooth kontrol ediliyor",16,INK,true);add(device,status,-2,0);
         selected=label("Bilgisayar seçilmedi",14,GRAY,false);add(device,selected,-2,5);
         LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.HORIZONTAL);
-        Button pair=button("Bluetooth\nEşleştirme",0xffbae6fd,Color.BLACK);
+        pairButton=button("Bluetooth\nEşleştirme",0xffbae6fd,Color.BLACK);
+        StateListDrawable pairColors=new StateListDrawable();
+        pairColors.addState(new int[]{-android.R.attr.state_enabled},bg(0xffe0f2fe,12,0));
+        pairColors.addState(new int[]{},bg(0xffbae6fd,12,0));
+        pairButton.setBackgroundTintList(null);pairButton.setBackground(pairColors);
         lockButton=button("Bilgisayarı\nKilitle",0xffb7edb9,Color.BLACK);
-        Button[] actions={pair,lockButton};
+        Button[] actions={pairButton,lockButton};
         for(int i=0;i<actions.length;i++){
             Button b=actions[i];b.setGravity(Gravity.CENTER);b.setMaxLines(2);
             b.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,TypedValue.COMPLEX_UNIT_SP);
@@ -160,7 +165,7 @@ public class MainActivity extends Activity {
             p.leftMargin=i==0?0:dp(8);buttons.addView(b,p);
         }
         add(device,buttons,-2,14);
-        pair.setOnClickListener(v->{tapHaptic(v);pairingRequested=true;beginHidPairing();});
+        pairButton.setOnClickListener(v->{if(authorized()&&isSelectedBonded()){render();return;}tapHaptic(v);pairingRequested=true;beginHidPairing();});
         lockButton.setOnClickListener(v->{tapHaptic(v);requestPcLock();});
 
         buildProximityPanel(body);
@@ -770,6 +775,11 @@ public class MainActivity extends Activity {
                     }else{status.setText(pairingRequested?"Klavye eşleştirmesi bekleniyor":"Bluetooth açık • eşleştirme bekleniyor");status.setTextColor(INK);}
                 }
             }catch(SecurityException e){status.setText("Bluetooth izni gerekli");status.setTextColor(INK);}
+        }
+        boolean approvedPair=paired&&authorized();
+        if(pairButton!=null){
+            pairButton.setEnabled(!approvedPair);
+            pairButton.setContentDescription(approvedPair?"Bluetooth eşleştirme tamamlandı":"Bluetooth Eşleştirme");
         }
         selected.setText(name.isEmpty()?"Bilgisayar eşleştirilmedi":name+(paired?" • eşleşmiş":" • eşleşme doğrulanmadı"));
         handleHidLink(linked);

@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.7.2 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.7.3 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -61,3 +61,7 @@ Varsayılan kalibrasyon artık yalnızca bilgisayarın yaklaşık 1 m yakınınd
 ## 1.7.2 — Klasik Bluetooth kırmızı eşik ve otomatik komut düzeltmesi
 
 Başarıyla tamamlanan yakın referans, o anda doğrudan kilit hazır durumunu kurar. Kaydedilmiş referansta kararlı yeşil veya sarı yakın sinyal de kilidi yeniden kurabilir. Geçici yakın sinyal kaybı mesafe olayının tek seferlik kilidini düşürmez. Klasik Bluetooth'ta iki ayrı tutarlı zayıf örnek ve medyan doğrulamasıyla, hızlı BLE/GATT'ta üç tutarlı örnekle uzaklaşma doğrulanır. Doğrulama sürerken turuncu gösterilir; kırmızıya geçiş gerçek otomatik kilit olayıyla aynı anda gerçekleşir. Komut aktif, onaylı HID bağlantısına gecikmeden gönderilir; ilk deneme başarısızsa uyarı penceresi içinde kısa, sınırlı tekrar yapılır, eski komut saklanmaz. Alarm sesi sistem alarm kanalını kullanır ve ses düzeyi/sessiz mod ayarlarına bağlıdır. Klasik keşifler arasındaki bekleme azaltıldı; donanımın tarama hızı yine anlık veya doğrusal mesafe ölçümü garanti etmez. Sinyal modunda ölçülen dB düşüşü ve eşik görünür. Fiziksel donanım testi gereklidir.
+
+## 1.7.3 — Açık mavi ikon ve tamamlanmış eşleştirme düğmesi
+
+Adaptif uygulama ikonu ve uygulama içindeki aynı monitör görselinin arka planı açık mavi (#BAE6FD). Bluetooth açıkken cihazın kaydedilmiş, onaylı bilgisayarı Android'de eşleşmiş durumdaysa eşleştirme düğmesi daha açık mavi (#E0F2FE) ve devre dışıdır. Eşleştirme kaldırıldığında veya Bluetooth kapatıldığında düğme yeniden kullanılabilir. Mevcut kilitleme, kalibrasyon, alarm ve mesafe ölçümü değişmedi.
