@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.3.0 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.4.0 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -19,7 +19,7 @@ Resmî kaynaklar:
 - https://learn.microsoft.com/windows/security/identity-protection/hello-for-business/hello-feature-dynamic-lock
 - https://support.microsoft.com/en-gb/accounts-billing/security/sign-in-options-in-windows
 
-Android uygulaması internet, arka plan hizmeti, BLE reklamı veya bildirim izni istemez. BLE sinyalini okumak için Android yakın cihaz ve konum izinleri gerekir; GPS kullanılmaz. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
+Android uygulaması internet, arka plan hizmeti veya bildirim izni istemez. Klavye eşleştirmesi seçilirse Bluetooth bulunabilirlik izni istenir. BLE sinyalini okumak için Android yakın cihaz ve konum izinleri gerekir; GPS kullanılmaz. Windows üzerinde yeni bir program, hizmet veya sunucu gerektirmez. Android 8.1+.
 
 Muhammed Yusuf OLGUN
 
@@ -29,3 +29,7 @@ Beyaz zemin, monitör içinde mavi Bluetooth simgesi ve altta ortalanmış siyah
 ## 1.3.0 — Sabit 2 m hedef göstergesi
 
 Önceki 1/3/5 m kalibrasyon, RSSI ayarı, XML, paylaşım ve uygulama onayları kaldırıldı. İki eşleştirme düğmesi aynı satırda. Gösterge dört renkli kareden oluşur. Uygulama görünürken seçili eşleşmiş bilgisayara ait BLE adresinden alınabilen RSSI sinyali, kalibrasyonsuz varsayımsal -59 dBm/1 m referansı ve yol kaybı modeliyle tahmini mesafeye çevrilir. Yaklaşık 2 m üzeri, birkaç ölçümle doğrulanınca kırmızı yanıp söner ve medya ses düzeyi uygunken yaklaşık iki saniye aralıklı uyarı sesi çıkar. Yakınlaşınca uyarı yeniden kurulabilir. Ölçüm bulunmazsa gösterge canlı sonuç iddia etmez; BLE yayını ve adres uyumu Windows donanımına bağlıdır. Üç dakikalık ölçüm oturumu biterse göstergeye dokunarak yeniden başlatılabilir. Uygulama arka planda BLE taramaz; Windows Dinamik Kilit bağımsız çalışır. Windows+L komutu telefondan gönderilmez; Windows kendi sinyal eşiği ve oturum boşta kalma koşullarına göre kilitler. Kesin 2 m, uyarı veya kilit garantisi yoktur. Fiziksel cihaz testi gerekir.
+
+## 1.4.0 — Bluetooth klavye ile doğrudan kilit
+
+Üç renkli eşit boyutlu buton, kapalı başlayan açılır Windows kurulum rehberi ve kaldırılan kurulum onayı. Bilgisayarı Kilitle düğmesi Android 9+ ve üreticinin Bluetooth HID Device desteği varsa seçili eşleşmiş bilgisayara standart klavye üzerinden Windows + L basma ve bırakma raporu gönderir. Windows yardımcı uygulaması gerekmez. Bluetooth Eşleştirme > Klavye eşleştirmesi ile Android'in bulunabilirlik iznini verin ve Windows Bluetooth ayarlarında telefonu klavye olarak eşleştirin; gerekiyorsa eski eşleştirmeyi Windows ve Android ayarlarından kaldırıp yeni HID eşleştirmesi yapın. Uygulama açık kalmalı; diğer bilgisayarlara tuş gönderilmez, otomatik tekrar yapılmaz. Yalnızca kullanıcının açık kilit düğmesi tetiklediği istek gönderilir; bağlantı yoksa veya zaman aşımında Windows kilitlenmiş sayılmaz. Android 8.1'de Dinamik Kilit ve gösterge devam eder ancak HID düğmesi desteklenmez. HID klavye kaydı sırasında telefonun Bluetooth HID Host işlevi geçici olarak devre dışı kalabilir. Windows Dinamik Kilit ve 2 m yaklaşık sinyal göstergesi bağımsız kalır. Donanım ve gerçek Windows kilitleme testi gereklidir.

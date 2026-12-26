@@ -28,6 +28,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.util.TypedValue;
+import android.transition.AutoTransition;
+import android.transition.TransitionManager;
 import android.view.View;
 import android.widget.*;
 import java.util.ArrayList;
@@ -36,8 +39,12 @@ import java.util.Comparator;
 public class MainActivity extends Activity {
     private static final int BLUE=0xff0284c7, INK=0xff172334, GRAY=0xff667085,
         BG=0xfff8fafc, GREEN=0xff15803d, LINE=0xffdce4ed;
-    private TextView status, selected, windowsStatus;
-    private Button confirm;
+    private TextView status, selected, setupHeading;
+    private LinearLayout setupPanel, setupDetails;
+    private Button lockButton;
+    private HidLockController hidLock;
+    private boolean setupExpanded=false, hidDiscoveryPending=false, resumeHidPairing=false;
+    private long discoverableUntil=0;
     private TextView proximityStatus;
     private LinearLayout gaugeFrame;
     private final View[] bars=new View[4];
@@ -69,7 +76,6 @@ public class MainActivity extends Activity {
     };
     private final Runnable alarmStop=()->stopAlarm();
     private String address="", name="";
-    private boolean reportedEnabled;
     private final Handler refresh=new Handler(Looper.getMainLooper());
     private final Runnable update=new Runnable(){
         public void run(){render();refresh.postDelayed(this,1200);}
@@ -117,12 +123,12 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         address=getPreferences(0).getString("address","");
         name=getPreferences(0).getString("name","");
-        reportedEnabled=getPreferences(0).getBoolean("native_lock_reported_enabled",false);
 
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);root.setPadding(dp(18),dp(10),dp(18),dp(8));root.setBackgroundColor(BG);
         TextView heading=label("PC Yakınlık Kilidi",22,Color.WHITE,true);heading.setBackground(bg(BLUE,16,0));
         heading.setMinHeight(dp(58));heading.setPadding(dp(10),dp(10),dp(10),dp(10));add(root,heading,-2,0);
+        heading.setOnClickListener(v->setSetupExpanded(false));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(0,dp(16),0,dp(12));scroll.addView(body);
@@ -134,31 +140,127 @@ public class MainActivity extends Activity {
         status=label("Bluetooth kontrol ediliyor",16,INK,true);add(device,status,-2,0);
         selected=label("Bilgisayar seçilmedi",14,GRAY,false);add(device,selected,-2,5);
         LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.HORIZONTAL);
-        Button pair=button("Bluetooth Eşleştirme",0xffe0f2fe,0xff0369a1);
-        Button select=button("Eşleşmiş Bilgisayarı Seç",BLUE,Color.WHITE);
-        for(Button b:new Button[]{pair,select}){
-            b.setTextSize(12.5f);b.setMinHeight(dp(54));b.setPadding(dp(5),dp(8),dp(5),dp(8));
+        Button pair=button("Bluetooth\nEşleştirme",0xffb7edb9,Color.BLACK);
+        Button select=button("Eşleşmiş\nBilgisayarı Seç",0xfff8df53,Color.BLACK);
+        lockButton=button("Bilgisayarı\nKilitle",0xffdc2626,Color.WHITE);
+        Button[] actions={pair,select,lockButton};
+        for(int i=0;i<actions.length;i++){
+            Button b=actions[i];b.setGravity(Gravity.CENTER);b.setMaxLines(2);
+            b.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,TypedValue.COMPLEX_UNIT_SP);
+            b.setPadding(dp(2),dp(5),dp(2),dp(5));b.setMinHeight(dp(58));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);
+            p.leftMargin=i==0?0:dp(8);buttons.addView(b,p);
         }
-        LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,dp(58),1);
-        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(58),1);right.leftMargin=dp(8);
-        buttons.addView(pair,left);buttons.addView(select,right);add(device,buttons,-2,14);
-        pair.setOnClickListener(v->openBluetoothSettings());select.setOnClickListener(v->chooseDevice());
+        add(device,buttons,-2,14);
+        pair.setOnClickListener(v->openPairingOptions());
+        select.setOnClickListener(v->chooseDevice());
+        lockButton.setOnClickListener(v->requestPcLock());
 
         buildProximityPanel(body);
 
-        LinearLayout guide=panel();add(body,guide,-2,13);
-        TextView guideHeading=label("Windows 10 / 11 kurulumu",16,INK,true);guideHeading.setGravity(Gravity.START);add(guide,guideHeading,-2,0);
-        step(guide,"1","Telefonu eşleştirin","Windows Ayarları → Bluetooth ve cihazlar → Cihaz ekle → Bluetooth. Telefonu seçin.",13);
-        step(guide,"2","Dinamik Kilit’i açın","Windows Ayarları → Hesaplar → Oturum açma seçenekleri → Dinamik kilit. Uzaklaştığınızda cihazın otomatik kilitlenmesine izin verin.",13);
-        step(guide,"3","Kilitlemeyi deneyin","Windows oturumu boşta iken telefonla Bluetooth menzilinden uzaklaşın. Windows’un kilitlendiğini kontrol edin.",13);
-        windowsStatus=label("",13,GRAY,false);add(guide,windowsStatus,-2,14);
-        confirm=button("Windows'ta etkinleştirdim",0xffe0f2fe,0xff0369a1);add(guide,confirm,-2,8);
-        confirm.setOnClickListener(v->confirmWindowsSetting());
+        setupPanel=panel();add(body,setupPanel,-2,13);
+        setupHeading=label("Windows 10/11 kurulumu",16,INK,true);
+        setupHeading.setSingleLine(true);setupHeading.setGravity(Gravity.CENTER);
+        setupHeading.setPadding(dp(2),dp(7),dp(2),dp(7));setupHeading.setMinHeight(dp(42));
+        setupHeading.setFocusable(true);setupHeading.setOnClickListener(v->setSetupExpanded(!setupExpanded));
+        add(setupPanel,setupHeading,-2,0);
+        setupDetails=new LinearLayout(this);setupDetails.setOrientation(LinearLayout.VERTICAL);
+        step(setupDetails,"1","Telefonu eşleştirin","Windows Ayarları → Bluetooth ve cihazlar → Cihaz ekle → Bluetooth. Telefonu seçin.",10);
+        step(setupDetails,"2","Dinamik Kilit’i açın","Windows Ayarları → Hesaplar → Oturum açma seçenekleri → Dinamik kilit. Uzaklaştığınızda cihazın otomatik kilitlenmesine izin verin.",13);
+        step(setupDetails,"3","Kilit düğmesini kullanın","Android 9 ve üzeri HID destekli telefonlarda Bluetooth Eşleştirme → Klavye eşleştirmesi ile Windows'ta telefonu Bluetooth klavye olarak eşleştirin. Uygulamayı önde tutun; eşleşmiş bilgisayarı seçin ve Bilgisayarı Kilitle'ye dokunun.",13);
+        step(setupDetails,"4","Kilitlemeyi deneyin","Dinamik Kilit için Windows oturumu boşta iken telefonla uzaklaşın. Kırmızı düğme yalnızca aktif HID bağlantısında Windows + L gönderir; kilidi Windows'ta kontrol edin.",13);
+        add(setupPanel,setupDetails,-2,0);setSetupExpanded(false);
 
-        TextView note=label("Kilidi Windows Dinamik Kilit yönetir. 2 m gösterge hedefi yaklaşık olup yalnızca eşleşmiş bilgisayarın BLE yayını algılandığında ölçüm yapılır. Sesli uyarı uygulama açıkken çalışabilir; Windows oturum kilidi tam 2 metrede veya anlık garanti edilemez. Ayrılırken Windows + L kullanın.",13,GRAY,false);
+        TextView note=label("Otomatik kilitlemeyi Windows Dinamik Kilit yönetir. 2 m göstergesi yaklaşık BLE ölçümüdür. Kırmızı düğme, uyumlu aktif HID bağlantısında Windows + L gönderir. Oturumun kilitlendiğini bilgisayarda doğrulayın.",13,GRAY,false);
         note.setGravity(Gravity.START);note.setPadding(dp(10),dp(4),dp(10),dp(4));add(body,note,-2,12);
         TextView sig=label("Muhammed Yusuf OLGUN",13,0xffa1a1aa,false);sig.setMinHeight(dp(30));add(root,sig,-2,0);
         setContentView(root);render();
+    }
+
+    private void setSetupExpanded(boolean expanded){
+        setupExpanded=expanded;
+        if(setupDetails==null||setupPanel==null)return;
+        if(setupPanel.isLaidOut())TransitionManager.beginDelayedTransition(setupPanel,new AutoTransition().setDuration(180));
+        setupDetails.setVisibility(expanded?View.VISIBLE:View.GONE);
+        setupHeading.setContentDescription("Windows 10/11 kurulumu. "+(expanded?"Kapat":"Aç"));
+    }
+    private void openPairingOptions(){
+        new AlertDialog.Builder(this).setTitle("Bluetooth Eşleştirme")
+            .setItems(new String[]{"Telefon eşleştirme (Dinamik Kilit)","Klavye eşleştirmesi (Bilgisayarı Kilitle)"},(d,i)->{
+                if(i==0){closeHid();openBluetoothSettings();}else beginHidPairing();
+            }).setNegativeButton("Kapat",null).show();
+    }
+    private boolean hidPairPermissions(){
+        return permitted()&&(Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)==PackageManager.PERMISSION_GRANTED);
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void requestPcLock(){
+        if(Build.VERSION.SDK_INT<28){toast("Bluetooth klavye kilidi Android 9 ve üzerini gerektirir.");return;}
+        if(!isSelectedBonded()){toast("Önce eşleşmiş bilgisayarı seçin.");return;}
+        try{
+            BluetoothAdapter a=adapter();if(a==null||!a.isEnabled())return;
+            BluetoothDevice target=a.getRemoteDevice(address);
+            ensureHid().lock(target);
+        }catch(RuntimeException e){toast("Bluetooth klavye bağlantısı başlatılamadı.");}
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void beginHidPairing(){
+        if(Build.VERSION.SDK_INT<28){toast("Bluetooth klavye eşleştirmesi Android 9 ve üzerini gerektirir.");return;}
+        if(!hidPairPermissions()){
+            if(Build.VERSION.SDK_INT>=31)requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT,Manifest.permission.BLUETOOTH_ADVERTISE},9);
+            return;
+        }
+        BluetoothAdapter a=adapter();
+        if(a==null||!a.isEnabled()){openBluetoothSettings();return;}
+        try{ensureHid().preparePairing();}
+        catch(RuntimeException e){toast("Bluetooth klavye profili başlatılamadı.");}
+    }
+    @android.annotation.TargetApi(28)
+    private HidLockController ensureHid(){
+        if(hidLock==null||hidLock.isClosed()){
+            hidLock=new HidLockController(this,new HidLockController.Listener(){
+                public void busy(boolean busy){if(lockButton!=null){lockButton.setEnabled(!busy);lockButton.setAlpha(busy?.72f:1f);}}
+                public void message(String s){if(!isFinishing()&&!isDestroyed())toast(s);}
+                public void failure(String s){
+                    if(isFinishing()||isDestroyed()||!foreground){return;}
+                    new AlertDialog.Builder(MainActivity.this).setTitle("Bluetooth klavye bağlantısı")
+                        .setMessage(s+" Windows kilidi doğrulanmadı. Bilgisayarda telefonu Bluetooth klavye olarak eşleştirip uygulamayı açık tutun.")
+                        .setPositiveButton("Klavye eşleştir",(d,w)->beginHidPairing()).setNegativeButton("Kapat",null).show();
+                }
+                public void pairingReady(){requestHidDiscoverable();}
+            });
+        }
+        return hidLock;
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    private void requestHidDiscoverable(){
+        if(isFinishing()||isDestroyed()||!hidPairPermissions())return;
+        if(SystemClock.elapsedRealtime()<discoverableUntil){
+            toast("Windows Bluetooth ayarından telefonu klavye olarak ekleyin.");return;
+        }
+        if(hidDiscoveryPending)return;
+        hidDiscoveryPending=true;
+        try{
+            Intent discover=new Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE);
+            discover.putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION,120);
+            startActivityForResult(discover,11);
+        }catch(RuntimeException e){hidDiscoveryPending=false;toast("Bluetooth bulunabilirlik ayarı açılamadı.");closeHid();}
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==11){
+            hidDiscoveryPending=false;
+            if(resultCode>0){
+                discoverableUntil=SystemClock.elapsedRealtime()+resultCode*1000L;
+                toast("Windows Bluetooth ayarlarında Cihaz ekle ile telefonu klavye olarak eşleştirin. Uygulamayı açık tutun.");
+                if(Build.VERSION.SDK_INT>=28&&(hidLock==null||hidLock.isClosed())){
+                    resumeHidPairing=true;if(foreground){resumeHidPairing=false;beginHidPairing();}
+                }
+            }else{closeHid();toast("Klavye eşleştirmesi iptal edildi.");}
+        }
+    }
+    private void closeHid(){
+        if(Build.VERSION.SDK_INT>=28&&hidLock!=null){hidLock.close();hidLock=null;}
     }
 
     private void buildProximityPanel(LinearLayout body){
@@ -299,15 +401,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume(){
         super.onResume();foreground=true;scanAttempted=false;scanExpired=false;scanFailed=false;
+        if(resumeHidPairing){resumeHidPairing=false;beginHidPairing();}
         refresh.removeCallbacks(update);refresh.post(update);
         proximityHandler.removeCallbacks(proximityTick);proximityHandler.post(proximityTick);
         startScanIfPossible(false);
     }
     @Override protected void onPause(){
         foreground=false;refresh.removeCallbacks(update);proximityHandler.removeCallbacks(proximityTick);
-        stopScan();stopAlarm();super.onPause();
+        stopScan();stopAlarm();if(Build.VERSION.SDK_INT>=28&&hidLock!=null)hidLock.cancelPending();super.onPause();
     }
-    @Override protected void onDestroy(){stopScan();stopAlarm();super.onDestroy();}
+    @Override protected void onStop(){closeHid();super.onStop();}
+    @Override protected void onDestroy(){stopScan();stopAlarm();closeHid();super.onDestroy();}
     private BluetoothAdapter adapter(){BluetoothManager m=getSystemService(BluetoothManager.class);return m==null?null:m.getAdapter();}
     private boolean permitted(){return Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
     private void openBluetoothSettings(){
@@ -343,7 +447,7 @@ public class MainActivity extends Activity {
                 if(i==devices.size()){openBluetoothSettings();return;}
                 try{
                     BluetoothDevice device=devices.get(i);
-                    if(!device.getAddress().equalsIgnoreCase(address))reportedEnabled=false;
+                    if(!device.getAddress().equalsIgnoreCase(address))closeHid();
                     stopScan();stopAlarm();scanAttempted=false;scanFailed=false;scanExpired=false;
                     address=device.getAddress();String n=device.getName();name=n==null?address:n;
                     save();render();startScanIfPossible(true);
@@ -360,12 +464,13 @@ public class MainActivity extends Activity {
         }else if(requestCode==8){
             scanAttempted=false;scanFailed=false;scanExpired=false;
             startScanIfPossible(false);refreshGauge();
+        }else if(requestCode==9){
+            if(hidPairPermissions())beginHidPairing();else toast("Klavye eşleştirmesi için Bluetooth izni gerekir.");
         }
     }
 
     private void save(){
-        getPreferences(0).edit().putString("address",address).putString("name",name)
-            .putBoolean("native_lock_reported_enabled",reportedEnabled).apply();
+        getPreferences(0).edit().putString("address",address).putString("name",name).remove("native_lock_reported_enabled").apply();
     }
 
     @android.annotation.SuppressLint("MissingPermission")
@@ -377,17 +482,6 @@ public class MainActivity extends Activity {
         }catch(SecurityException ignored){}
         return false;
     }
-    private void confirmWindowsSetting(){
-        if(reportedEnabled){
-            reportedEnabled=false;save();render();return;
-        }
-        if(!isSelectedBonded()){toast("Önce eşleşmiş bilgisayarı seçin.");return;}
-        new AlertDialog.Builder(this).setTitle("Windows Dinamik Kilit")
-            .setMessage("Bu onay Windows ayarını değiştirmez. Bilgisayarda Dinamik Kilit'i etkinleştirdiğinizi bildirir. Ayarı Windows üzerinden kontrol ettiniz mi?")
-            .setPositiveButton("Evet, etkinleştirdim",(d,w)->{reportedEnabled=true;save();render();})
-            .setNegativeButton("İptal",null).show();
-    }
-
     @android.annotation.SuppressLint("MissingPermission")
     private void render(){
         if(status==null)return;
@@ -405,11 +499,6 @@ public class MainActivity extends Activity {
             }catch(SecurityException e){status.setText("Bluetooth izni gerekli");status.setTextColor(INK);}
         }
         selected.setText(name.isEmpty()?"Bilgisayar seçilmedi":name+(paired?" • eşleşmiş":" • eşleşme doğrulanmadı"));
-        windowsStatus.setText(reportedEnabled?"Dinamik Kilit: kullanıcı onayı var (Windows'tan doğrulanmadı)":"Dinamik Kilit: Windows ayarı henüz onaylanmadı");
-        windowsStatus.setTextColor(GRAY);
-        confirm.setText(reportedEnabled?"Kurulum onayını kaldır":"Windows'ta etkinleştirdim");
-        confirm.setEnabled(paired||reportedEnabled);
-        confirm.setAlpha(confirm.isEnabled()?1f:.55f);
         if(!paired&&scanning){stopScan();stopAlarm();}
         if(paired&&!scanning&&!scanAttempted)startScanIfPossible(false);
         refreshGauge();

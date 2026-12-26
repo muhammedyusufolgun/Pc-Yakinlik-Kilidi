@@ -25,6 +25,10 @@ jobs:
           mkdir -p /tmp/pc-lock-tests
           javac -encoding UTF-8 -d /tmp/pc-lock-tests app/src/main/java/com/olgun/pcyakinlik/ProximityTracker.java tests/ProximityTrackerTest.java
           java -cp /tmp/pc-lock-tests com.olgun.pcyakinlik.ProximityTrackerTest
+      - name: HID kilit raporu birim testi
+        run: |
+          javac -encoding UTF-8 -d /tmp/pc-lock-tests app/src/main/java/com/olgun/pcyakinlik/HidReports.java tests/HidReportsTest.java
+          java -cp /tmp/pc-lock-tests com.olgun.pcyakinlik.HidReportsTest
       - name: APK derle
         run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
