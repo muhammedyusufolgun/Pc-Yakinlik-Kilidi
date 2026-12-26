@@ -37,8 +37,10 @@ public final class PcSignalMonitor {
     private final BluetoothDevice device;
     private final Listener listener;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private boolean running,receiverRegistered,ownDiscovery,gattConnected,readPending;
+    private boolean running,receiverRegistered,ownDiscovery,observingDiscovery,gattConnected,readPending;
+    private static final int COOLDOWN=4;
     private int phase=-1,epoch,misses;
+    private String lastFailure="";
     private long started,lastSample=-1,lastRead=0,nextDiscovery=0,pauseDiscoveryUntil=0;
     private BluetoothLeScanner scanner;
     private ScanCallback scanCallback;
@@ -62,25 +64,34 @@ public final class PcSignalMonitor {
         lastSample=now();misses=0;
         listener.sample(rssi,source);
     }
+    private void advance(String reason){
+        lastFailure=reason;
+        if(phase==BLE)enter(CLASSIC);
+        else if(phase==CLASSIC)enter(GATT_CLASSIC);
+        else if(phase==GATT_CLASSIC)enter(GATT_LE);
+        else enter(COOLDOWN);
+    }
     private void enter(int next){
         if(!running)return;
         clearTransport();phase=next;epoch++;started=now();lastSample=-1;lastRead=0;misses=0;
         listener.sourceChanged(phase);
-        if(phase==BLE){
+        if(phase==COOLDOWN){
+            listener.statusChanged("PC sinyali yok ("+lastFailure+") · 30 sn sonra yeniden denenecek.");
+        }else if(phase==BLE){
             listener.statusChanged("BLE yayını aranıyor…");
             try{
                 scanner=adapter.getBluetoothLeScanner();
-                if(scanner==null){enter(GATT_CLASSIC);return;}
+                if(scanner==null){advance("BLE tarayıcı kullanılamıyor");return;}
                 final int token=epoch;
                 ScanCallback cb=new ScanCallback(){
                     @Override public void onScanResult(int type,ScanResult result){accept(this,token,result);}
                     @Override public void onBatchScanResults(List<ScanResult> results){for(ScanResult r:results)accept(this,token,r);}
-                    @Override public void onScanFailed(int error){handler.post(()->{if(running&&epoch==token)enter(GATT_CLASSIC);});}
+                    @Override public void onScanFailed(int error){handler.post(()->{if(running&&epoch==token)advance("BLE tarama hatası "+error);});}
                 };
                 scanCallback=cb;
                 scanner.startScan(Collections.singletonList(new ScanFilter.Builder().setDeviceAddress(device.getAddress()).build()),
                     new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),cb);
-            }catch(RuntimeException ex){enter(GATT_CLASSIC);}
+            }catch(RuntimeException ex){advance("BLE taraması başlatılamadı");}
         }else if(phase==GATT_CLASSIC||phase==GATT_LE){
             listener.statusChanged(phase==GATT_CLASSIC?"Bluetooth bağlantı sinyali deneniyor…":"BLE bağlantı sinyali deneniyor…");
             final int token=epoch;
@@ -92,7 +103,7 @@ public final class PcSignalMonitor {
                             if(!running||epoch!=token||gatt!=client)return;
                             if(status==BluetoothGatt.GATT_SUCCESS&&state==BluetoothProfile.STATE_CONNECTED){
                                 gattConnected=true;readPending=false;readRssi();
-                            }else if(status!=BluetoothGatt.GATT_SUCCESS||state==BluetoothProfile.STATE_DISCONNECTED)enter(source+1);
+                            }else if(status!=BluetoothGatt.GATT_SUCCESS||state==BluetoothProfile.STATE_DISCONNECTED)advance("GATT bağlantısı yok ("+status+")");
                         });
                     }
                     @Override public void onReadRemoteRssi(BluetoothGatt client,int rssi,int status){
@@ -103,21 +114,19 @@ public final class PcSignalMonitor {
                         });
                     }
                 },phase==GATT_CLASSIC?BluetoothDevice.TRANSPORT_BREDR:BluetoothDevice.TRANSPORT_LE);
-                if(gatt==null)enter(phase+1);
-            }catch(RuntimeException ex){enter(phase+1);}
+                if(gatt==null)advance("GATT bağlantısı kurulamadı");
+            }catch(RuntimeException ex){advance("GATT desteklenmiyor");}
         }else{
             listener.statusChanged("Klasik Bluetooth aranıyor… Windows bulunabilirliği gerekli olabilir.");
             try{
                 IntentFilter filter=new IntentFilter(BluetoothDevice.ACTION_FOUND);
                 filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
-                // System Bluetooth sender only; nearby unrelated devices are ignored.
-                if(Build.VERSION.SDK_INT>=33)context.registerReceiver(discoveryReceiver,filter,"android.permission.BLUETOOTH_PRIVILEGED",null,Context.RECEIVER_EXPORTED);
-                else context.registerReceiver(discoveryReceiver,filter,"android.permission.BLUETOOTH_PRIVILEGED",null);
-                receiverRegistered=true;nextDiscovery=now();
-                beginDiscovery();
+                // These are protected Android Bluetooth broadcasts. Do not require an OEM-specific sender permission.
+                if(Build.VERSION.SDK_INT>=33)context.registerReceiver(discoveryReceiver,filter,Context.RECEIVER_EXPORTED);
+                else context.registerReceiver(discoveryReceiver,filter);
+                receiverRegistered=true;nextDiscovery=now()+1800;
             }catch(RuntimeException e){
-                listener.statusChanged("Klasik ölçüm açılamadı · tekrar deneniyor");
-                nextDiscovery=now()+12000;
+                advance("Klasik ölçüm alıcısı açılamadı");
             }
         }
     }
@@ -133,7 +142,7 @@ public final class PcSignalMonitor {
     }
     private final BroadcastReceiver discoveryReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
-            if(!running||phase!=CLASSIC||!ownDiscovery)return;
+            if(!running||phase!=CLASSIC||!observingDiscovery)return;
             if(BluetoothDevice.ACTION_FOUND.equals(i.getAction())){
                 BluetoothDevice found=i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if(!matches(found))return;
@@ -143,7 +152,7 @@ public final class PcSignalMonitor {
                 // Minimize discovery impact on the keyboard connection.
                 finishDiscovery(true);
             }else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(i.getAction())){
-                ownDiscovery=false;nextDiscovery=now()+3500;
+                ownDiscovery=false;observingDiscovery=false;nextDiscovery=now()+3500;
                 if(lastSample<0||now()-lastSample>CLASSIC_STALE){
                     misses++;
                     listener.statusChanged("PC sinyali yok · Windows Bluetooth bulunabilirliğini kontrol edin");
@@ -154,14 +163,27 @@ public final class PcSignalMonitor {
     private void beginDiscovery(){
         if(!running||phase!=CLASSIC||!receiverRegistered||now()<pauseDiscoveryUntil)return;
         try{
-            if(adapter.isDiscovering()){nextDiscovery=now()+3000;return;}
+            if(adapter.isDiscovering()){
+                // Accept protected results during a system-initiated inquiry too; never cancel someone else's scan.
+                observingDiscovery=true;ownDiscovery=false;nextDiscovery=now()+25000;return;
+            }
             ownDiscovery=adapter.startDiscovery();
-        }catch(RuntimeException ex){ownDiscovery=false;}
-        nextDiscovery=now()+(ownDiscovery?25000:5000);
-        if(!ownDiscovery)listener.statusChanged("Bluetooth taraması başlatılamadı · izinleri kontrol edin");
+            observingDiscovery=ownDiscovery;
+            nextDiscovery=now()+(ownDiscovery?25000:6000);
+            if(!ownDiscovery){
+                misses++;
+                listener.statusChanged("Android klasik taramayı reddetti · başka ölçüm deneniyor");
+            }
+        }catch(SecurityException ex){
+            observingDiscovery=false;ownDiscovery=false;misses++;
+            nextDiscovery=now()+6000;listener.statusChanged("Bluetooth taramasına sistem izin vermedi");
+        }catch(RuntimeException ex){
+            observingDiscovery=false;ownDiscovery=false;misses++;
+            nextDiscovery=now()+6000;listener.statusChanged("Bluetooth radyosu taramaya hazır değil");
+        }
     }
     private void finishDiscovery(boolean cancel){
-        boolean wasOwn=ownDiscovery;ownDiscovery=false;
+        boolean wasOwn=ownDiscovery;ownDiscovery=false;observingDiscovery=false;
         if(cancel&&wasOwn)try{adapter.cancelDiscovery();}catch(RuntimeException ignored){}
         nextDiscovery=now()+3500;
     }
@@ -176,16 +198,17 @@ public final class PcSignalMonitor {
         try{
             if(!adapter.isEnabled()||!matches(device)){stop();return;}
             if(phase==BLE){
-                if(time-(lastSample<0?started:lastSample)>9000)enter(GATT_CLASSIC);
+                if(time-(lastSample<0?started:lastSample)>12000)advance("PC BLE yayını yok");
             }else if(phase==GATT_CLASSIC||phase==GATT_LE){
-                if(time-(lastSample<0?started:lastSample)>10000)enter(phase+1);
-                else if(readPending&&time-lastRead>4000)enter(phase+1);
+                if(time-(lastSample<0?started:lastSample)>10000)advance("GATT RSSI alınamadı");
+                else if(readPending&&time-lastRead>4000)advance("GATT RSSI zaman aşımı");
                 else if(gattConnected&&!readPending&&time-lastRead>=950)readRssi();
             }else if(phase==CLASSIC){
-                if(ownDiscovery&&time>=nextDiscovery){finishDiscovery(true);misses++;}
-                if(!receiverRegistered||((lastSample<0||time-lastSample>CLASSIC_STALE)&&misses>=3)){enter(BLE);}
-                else if(!ownDiscovery&&time>=nextDiscovery&&time>=pauseDiscoveryUntil)beginDiscovery();
-            }
+                if(observingDiscovery&&time>=nextDiscovery){finishDiscovery(true);misses++;}
+                if(!receiverRegistered||((lastSample<0||time-lastSample>CLASSIC_STALE)&&misses>=2)){
+                    advance("Klasik PC sinyali alınamadı");
+                }else if(!observingDiscovery&&time>=nextDiscovery&&time>=pauseDiscoveryUntil)beginDiscovery();
+            }else if(phase==COOLDOWN&&time-started>=30000){enter(BLE);}
         }catch(RuntimeException e){stop();}
         if(running)handler.postDelayed(tick,1000);
     }

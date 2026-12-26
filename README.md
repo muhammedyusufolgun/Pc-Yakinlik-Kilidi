@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.5.1 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.5.2 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -41,3 +41,7 @@ Mavi Bluetooth Eşleştirme düğmesi yalnızca HID klavye eşleştirmesini baş
 ## 1.5.1 — Çok kaynaklı gerçek Bluetooth ölçümü
 
 Uygulama ön planda, yalnızca onaylı eşleşmiş cihazın adresine ait BLE yayın RSSI'sini, ardından desteklenirse BR/EDR veya LE GATT bağlantısının RSSI okumasını, son olarak klasik Bluetooth keşfindeki RSSI'yi dener. Kaynak değiştirilince ölçüm filtresi sıfırlanır. Klasik keşif için Windows Bluetooth ayarlarında bilgisayarın bulunabilir olması gerekebilir; klasik ölçüm birkaç saniye veya daha uzun sürer, HID bağlantısının bant genişliğini azaltabilir. Komut sırasında uygulamanın kendi keşfi iptal edilir. Klasik sinyalin geçerlilik süresi 40 saniye olup ölçüm aralığına bağlıdır. Sinyal bulunamazsa gerçek renk/mesafe gösterilmez, otomatik kilit gönderilmez; Windows Dinamik Kilit bağımsız çalışır. Klavye bağlantısı açık uygulamada tekrar denenir. Ölçümler kalibrasyonsuz yaklaşık RSSI hesaplamalarıdır; tüm Windows donanımlarında sinyal veya fiziksel mesafe garantisi yoktur. 
+
+## 1.5.2 — Android Konum anahtarı ve tarama kurtarma
+
+Bluetooth mesafe ölçümü Android'in kesin konum ve yakındaki cihazlar izinleri yanında sistem Konum anahtarının açık olmasını gerektirir. Uygulama GPS/konum koordinatları okumaz veya göndermez. Konum kapalıyken gösterge bunu bildirir; göstergeye dokununca doğrudan sistem Konum ayarı açılabilir. BLE, klasik keşif, BR/EDR GATT ve LE GATT sıralı denenir; klasik keşif başlamazsa başarısız denemeler sayılır ve bir sonraki kaynağa geçilir. Bluetooth sistem keşif başlatmışsa onun korumalı sonuçları da yalnızca eşleşmiş PC adresi için okunabilir; uygulama harici taramayı iptal etmez. Manuel HID kilitleme ölçümden bağımsızdır. GATT veya keşif gerçek RSSI vermeyen donanımlarda canlı mesafe ve otomatik HID kilidi mümkün olmayabilir; Windows Dinamik Kilit'i etkin tutun. 

@@ -12,6 +12,8 @@ import android.os.SystemClock;
 import java.util.Locale;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -51,7 +53,7 @@ public class MainActivity extends Activity {
     private final Handler proximityHandler=new Handler(Looper.getMainLooper());
     private PcSignalMonitor signalMonitor;
     private boolean foreground=false;
-    private long nextScanAttempt=0, alarmEnd=0;
+    private long nextScanAttempt=0, alarmEnd=0, lastManualScan=0;
     private String measurementStatus="Ölçüm bekleniyor";
     private int measurementSource=-1;
     private ToneGenerator tone;
@@ -162,7 +164,7 @@ public class MainActivity extends Activity {
         step(setupDetails,"1","Bluetooth eşleştirme","Mavi düğmeye dokunun. Android isterse Bluetooth'u açmaya ve bulunabilirliğe izin verin. Windows Bluetooth ayarlarında Cihaz ekle ile telefonu klavye olarak eşleştirin.",10);
         step(setupDetails,"2","Bilgisayarı onaylayın","Bağlanan klavyenin bilgisayarını ilk kez onaylayın. Sonraki bağlantılarda aynı bilgisayar hatırlanır; ayrı seçim düğmesi yoktur.",13);
         step(setupDetails,"3","Kilidi kullanın","Yeşil düğme aktif veya kurulabilen HID bağlantısı üzerinden Windows + L gönderir. Uygulama açıkken ölçülen yaklaşık mesafe yeşilden kırmızıya ulaşırsa aktif HID bağlantısına otomatik kilit komutu gönderilir.",13);
-        step(setupDetails,"4","Sinyal yoksa","Windows Bluetooth ayarları → Diğer Bluetooth ayarları → Bluetooth cihazlarının bu bilgisayarı bulmasına izin ver. Bu seçenek klasik tarama için gerekebilir. Yalnızca güvenilen ortamda kullanın. Yakınlık ölçümü donanıma bağlı ve yaklaşık; klasik tarama daha yavaştır. Dinamik Kilit’i de açık tutun.",13);
+        step(setupDetails,"4","Sinyal yoksa","Telefonun sistem Konum anahtarı açık ve uygulamaya Yakındaki cihazlar ile kesin konum izni verilmiş olmalı. GPS okunmaz. Windows Bluetooth ayarları → Diğer Bluetooth ayarları → Bluetooth cihazlarının bu bilgisayarı bulmasına izin ver (güvenli ortamda). Windows Dinamik Kilit’i açık tutun; donanım RSSI vermiyorsa yalnızca manuel kilit ve Windows Dinamik Kilit kullanılabilir.",13);
         add(setupPanel,setupDetails,-2,0);setSetupExpanded(false);
 
         TextView sig=label("Muhammed Yusuf OLGUN",13,0xffa1a1aa,false);sig.setMinHeight(dp(30));add(root,sig,-2,0);
@@ -233,7 +235,7 @@ public class MainActivity extends Activity {
         h.monitor(target);
     }
     private void automaticLock(){
-        if(Build.VERSION.SDK_INT<28||!foreground||pairingRequested||!authorized()||!tracker.isFar())return;
+        if(Build.VERSION.SDK_INT<28||!foreground||pairingRequested||!authorized()||!tracker.isFar()||!scanPermitted()||!locationEnabled())return;
         BluetoothDevice target=selectedDevice();
         if(signalMonitor!=null)signalMonitor.leaveRadioForKeyboard();
         if(target==null||hidLock==null||!hidLock.lockIfConnected(target))
@@ -343,16 +345,41 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams twoP=new LinearLayout.LayoutParams(-2,-2);twoP.leftMargin=dp(8);row.addView(two,twoP);
         add(card,row,-2,9);
         proximityStatus=label("Ölçüm bekleniyor",12,GRAY,false);add(card,proximityStatus,-2,7);
-        row.setOnClickListener(v->retryScan());row.setContentDescription("Yakınlık göstergesi. 2 metre ve altı yeşil, yaklaşık 3 metre kırmızı. Yeniden ölçmek için dokunun.");
+        row.setOnClickListener(v->retryScan());proximityStatus.setOnClickListener(v->retryScan());row.setContentDescription("Yakınlık göstergesi. 2 metre ve altı yeşil, yaklaşık 3 metre kırmızı. Yeniden ölçmek için dokunun.");
         refreshGauge();
     }
     private boolean scanPermitted(){
         return permitted()&&checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
             &&(Build.VERSION.SDK_INT<31||checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED);
     }
+    private boolean locationEnabled(){
+        try{
+            if(Build.VERSION.SDK_INT>=28){
+                LocationManager lm=getSystemService(LocationManager.class);
+                return lm!=null&&lm.isLocationEnabled();
+            }
+            return Settings.Secure.getInt(getContentResolver(),Settings.Secure.LOCATION_MODE,Settings.Secure.LOCATION_MODE_OFF)!=Settings.Secure.LOCATION_MODE_OFF;
+        }catch(RuntimeException e){return false;}
+    }
+    private void openSettings(String action){
+        try{startActivity(new Intent(action));}catch(RuntimeException e){toast("Telefon ayarlarını elle açın.");}
+    }
+    private void askLocationEnabled(){
+        new AlertDialog.Builder(this).setTitle("Konum kapalı")
+            .setMessage("Bluetooth ile fiziksel yakınlık ölçebilmek için Android'in sistem Konum anahtarını açın. Bu, uygulama izinlerinden ayrıdır. Uygulama GPS konumu okumaz ve konum verisi göndermez.")
+            .setPositiveButton("Konum ayarını aç",(d,w)->openSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            .setNegativeButton("Şimdi değil",null).show();
+    }
     private void retryScan(){
-        stopScan();stopAlarm();nextScanAttempt=0;
+        if(!permitted()){requestScanPermission();return;}
         if(!isSelectedBonded()){toast("Önce Bluetooth eşleştirmesi yapın.");refreshGauge();return;}
+        if(!scanPermitted()){requestScanPermission();return;}
+        if(!locationEnabled()){askLocationEnabled();return;}
+        long now=SystemClock.elapsedRealtime();
+        if(signalMonitor!=null&&signalMonitor.isRunning()&&now-lastManualScan<15000){
+            toast("Ölçüm sürüyor. Bluetooth yöntemlerinin tamamlanmasını bekleyin.");return;
+        }
+        lastManualScan=now;stopScan();stopAlarm();nextScanAttempt=0;
         startScanIfPossible(true);
     }
     private void requestScanPermission(){
@@ -369,6 +396,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Yakınlık ölçümü")
             .setMessage("Android, Bluetooth sinyalinden yaklaşık mesafe hesaplamak için yakındaki cihaz ve konum izni isteyebilir. GPS kullanılmaz. Yalnızca seçilmiş bilgisayarın Bluetooth yayını değerlendirilir. İzin olmadan Windows Dinamik Kilit bağımsız çalışır.")
             .setPositiveButton("İzin ver",(d,w)->requestPermissions(missing.toArray(new String[0]),8))
+            .setNeutralButton("Uygulama ayarları",(d,w)->{try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(RuntimeException ignored){}})
             .setNegativeButton("Şimdi değil",null).show();
     }
     @android.annotation.SuppressLint("MissingPermission")
@@ -376,6 +404,10 @@ public class MainActivity extends Activity {
         if(!foreground||pairingRequested||!isSelectedBonded()||(signalMonitor!=null&&signalMonitor.isRunning())){refreshGauge();return;}
         if(!scanPermitted()){
             if(askPermission)requestScanPermission();
+            refreshGauge();return;
+        }
+        if(!locationEnabled()){
+            if(askPermission)askLocationEnabled();
             refreshGauge();return;
         }
         long now=SystemClock.elapsedRealtime();if(now<nextScanAttempt)return;
@@ -390,7 +422,7 @@ public class MainActivity extends Activity {
                     measurementSource=source;refreshGauge();
                 }
                 public void sample(int rssi,int source){
-                    if(!foreground||pairingRequested||source!=measurementSource)return;
+                    if(!foreground||pairingRequested||source!=measurementSource||!scanPermitted()||!locationEnabled())return;
                     if(tracker.observe(rssi,SystemClock.elapsedRealtime())){startAlarm();automaticLock();}
                     refreshGauge();
                 }
@@ -421,7 +453,7 @@ public class MainActivity extends Activity {
     private void refreshGauge(){
         if(proximityStatus==null)return;
         long now=SystemClock.elapsedRealtime();
-        boolean live=tracker.hasSignal(now);
+        boolean live=tracker.hasSignal(now)&&scanPermitted()&&locationEnabled();
         if(!live)tracker.expire(now);
         int active=live?tracker.bin():-1;
         boolean blink=live&&tracker.isFar()&&((now/350)%2==0);
@@ -438,6 +470,7 @@ public class MainActivity extends Activity {
             proximityStatus.setTextColor(GRAY);
             if(address.isEmpty())proximityStatus.setText("Bilgisayar eşleştirilmedi");
             else if(!scanPermitted())proximityStatus.setText("Ölçüm izni için göstergeye dokunun");
+            else if(!locationEnabled())proximityStatus.setText("Konum kapalı · açmak için göstergeye dokunun");
             else if(pairingRequested)proximityStatus.setText("Klavye eşleştirmesi bekleniyor");
             else proximityStatus.setText(measurementStatus);
         }
@@ -470,6 +503,7 @@ public class MainActivity extends Activity {
         if(requestCode==8){
             nextScanAttempt=0;
             startScanIfPossible(false);refreshGauge();
+            if(scanPermitted()&&!locationEnabled()&&foreground)askLocationEnabled();
         }else if(requestCode==9){
             if(hidPairPermissions())beginHidPairing();else{pairingRequested=false;toast("Klavye eşleştirmesi için Bluetooth izni gerekir.");}
         }
@@ -509,7 +543,7 @@ public class MainActivity extends Activity {
         }
         selected.setText(name.isEmpty()?"Bilgisayar eşleştirilmedi":name+(paired?" • eşleşmiş":" • eşleşme doğrulanmadı"));
         if(paired)connectAuthorizedHost();
-        if(!paired&&signalMonitor!=null){stopScan();stopAlarm();}
+        if((!paired||!scanPermitted()||!locationEnabled())&&signalMonitor!=null){stopScan();stopAlarm();}
         if(paired&&!pairingRequested&&(signalMonitor==null||!signalMonitor.isRunning()))startScanIfPossible(false);
         refreshGauge();
     }
