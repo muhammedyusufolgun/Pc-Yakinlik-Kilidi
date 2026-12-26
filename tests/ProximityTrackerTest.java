@@ -2,15 +2,22 @@ package com.olgun.pcyakinlik;
 public final class ProximityTrackerTest {
     static void check(boolean ok){if(!ok)throw new AssertionError("ProximityTracker check failed");}
     public static void main(String[] args){
+        check(ProximityTracker.zone(0.5)==0 && ProximityTracker.zone(2)==0);
+        check(ProximityTracker.zone(2.01)==1 && ProximityTracker.zone(2.5)==1);
+        check(ProximityTracker.zone(2.51)==2 && ProximityTracker.zone(2.99)==2);
+        check(ProximityTracker.zone(3)==3);
         ProximityTracker t=new ProximityTracker();
-        check(!t.hasSignal(0));
-        check(!t.observe(-59,0));check(Math.abs(t.metres()-1.0)<0.01);
-        check(t.bin()==2);check(!t.isFar());
-        t.reset();check(!t.observe(-70,0));check(!t.observe(-70,400));check(t.observe(-70,900));
-        check(t.isFar()&&t.bin()==3);check(!t.observe(-70,1800));
-        for(int i=0;i<10;i++)t.observe(-50,2000+i*500);
-        check(!t.isFar());check(!t.hasSignal(15000));t.expire(15000);check(!t.isFar());
-        check(!t.observe(127,16000));check(!t.hasSignal(16000));
+        check(!t.hasSignal(0));check(!t.observe(-70,0));check(!t.observe(-70,400));check(!t.observe(-70,900));
+        check(t.isFar()); // initial red is not a verified departure
+        t.reset();check(!t.observe(-59,0));check(!t.observe(-59,400));check(!t.observe(-59,900));
+        check(t.bin()==0);
+        int alarms=0;for(int i=0;i<12;i++)if(t.observe(-78,1200+i*500))alarms++;
+        check(alarms==1&&t.isFar());
+        for(int i=0;i<14;i++)t.observe(-50,7400+i*500);
+        check(t.bin()==0&&!t.isFar());
+        for(int i=0;i<14;i++)if(t.observe(-78,14600+i*500))alarms++;
+        check(alarms==2);check(!t.hasSignal(30000));t.expire(30000);check(!t.isFar());
+        check(!t.observe(127,31000));check(!t.hasSignal(31000));
         System.out.println("ProximityTracker tests passed");
     }
 }
