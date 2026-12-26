@@ -7,12 +7,14 @@ public final class ProximityTracker {
     public static final double RED_MIN=3.0;
     public static final long STALE_MS=8000L;
     private double filteredRssi;
+    private long staleMs=STALE_MS;
+    public void setStaleMs(long millis){staleMs=Math.max(STALE_MS,millis);}
     private long lastSeen=-1, redSince=-1, greenSince=-1;
     private int samples;
     private boolean red, armed, alarmed;
 
     public void reset(){lastSeen=-1;redSince=-1;greenSince=-1;samples=0;red=false;armed=false;alarmed=false;filteredRssi=0;}
-    public boolean hasSignal(long now){return lastSeen>=0&&now-lastSeen<=STALE_MS;}
+    public boolean hasSignal(long now){return lastSeen>=0&&now-lastSeen<=staleMs;}
     public void expire(long now){if(lastSeen>=0&&!hasSignal(now))reset();}
     public double metres(){return Math.pow(10.0,(-59.0-filteredRssi)/20.0);}
     public static int zone(double metres){

@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.5.0 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.5.1 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -37,3 +37,7 @@ Beyaz zemin, monitör içinde mavi Bluetooth simgesi ve altta ortalanmış siyah
 ## 1.5.0 — Tek eşleştirme ve otomatik kırmızı bölge kilidi
 
 Mavi Bluetooth Eşleştirme düğmesi yalnızca HID klavye eşleştirmesini başlatır; Bluetooth kapalıysa Android'in açma onayını gösterir. Windows'ta telefonu Bluetooth klavye olarak ekleyin ve bağlanan bilgisayarı ilk kez onaylayın. Hesaplanan yaklaşık mesafe 2 m ve altında yalnız yeşil, 2–2,5 m sarı, 2,5–3 m turuncu, 3 m ve üzerinde kırmızı görünür. Yakın yeşil bölgeden doğrulanmış kırmızı bölgeye geçişte iki saniyelik sesli uyarı ve yalnızca onaylanmış, o anda bağlı HID bilgisayarına Windows + L gönderilir. Sinyal yoksa veya HID bağlantısı kesilmişse kilit komutu gönderilmez ve Windows Dinamik Kilit bağımsız çalışır. Yeşil manuel kilit düğmesi seçili eşleşmiş bilgisayara Windows + L gönderir. İki ana düğme sistem dokunma titreşimini kullanır. Son onaylanan bilgisayar kaydedilir; uygulama açıkken klavye bağlantısı tekrar kurulabilir. Bluetooth açma ve klavye eşleştirme işletim sistemi onay gerektirebilir. Yalnızca uygulama ön planda, BLE sinyali tespit edilebildiğinde çalışır; kesin fiziksel mesafe, gerçek kilit sonucu veya arka plan garantisi yoktur.
+
+## 1.5.1 — Çok kaynaklı gerçek Bluetooth ölçümü
+
+Uygulama ön planda, yalnızca onaylı eşleşmiş cihazın adresine ait BLE yayın RSSI'sini, ardından desteklenirse BR/EDR veya LE GATT bağlantısının RSSI okumasını, son olarak klasik Bluetooth keşfindeki RSSI'yi dener. Kaynak değiştirilince ölçüm filtresi sıfırlanır. Klasik keşif için Windows Bluetooth ayarlarında bilgisayarın bulunabilir olması gerekebilir; klasik ölçüm birkaç saniye veya daha uzun sürer, HID bağlantısının bant genişliğini azaltabilir. Komut sırasında uygulamanın kendi keşfi iptal edilir. Klasik sinyalin geçerlilik süresi 40 saniye olup ölçüm aralığına bağlıdır. Sinyal bulunamazsa gerçek renk/mesafe gösterilmez, otomatik kilit gönderilmez; Windows Dinamik Kilit bağımsız çalışır. Klavye bağlantısı açık uygulamada tekrar denenir. Ölçümler kalibrasyonsuz yaklaşık RSSI hesaplamalarıdır; tüm Windows donanımlarında sinyal veya fiziksel mesafe garantisi yoktur. 

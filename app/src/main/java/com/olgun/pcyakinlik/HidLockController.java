@@ -21,6 +21,7 @@ public final class HidLockController {
         void message(String message);
         void failure(String message);
         void pairingReady();
+        void pairingEnded();
         void hostCandidate(BluetoothDevice device);
     }
     private final Activity activity;
@@ -37,7 +38,7 @@ public final class HidLockController {
             boolean wantsLock=pending;
             pending=false;connecting=false;
             if(wantsLock){listener.busy(false);listener.failure("Klavye bağlantısı zaman aşımına uğradı.");}
-            else if(pairing){pairing=false;listener.message("Klavye eşleştirmesi sona erdi.");close();}
+            else if(pairing){pairing=false;listener.message("Klavye eşleştirmesi sona erdi.");close();listener.pairingEnded();}
             else if(monitoring&&!isConnected(target)){monitoring=false;listener.message("Klavye bağlantısı hazır değil.");}
         }
     }
@@ -69,7 +70,7 @@ public final class HidLockController {
     }
     /** Initialize the already authorized host without sending any keystrokes. */
     public void monitor(BluetoothDevice device){
-        if(closed||pending||pairing||!available()||!bonded(device))return;
+        if(closed||pending||pairing||pressedDevice!=null||!available()||!bonded(device))return;
         target=device;monitoring=true;connecting=false;automatic=false;
         handler.removeCallbacks(timeout);handler.postDelayed(timeout,15000);
         ensureReady();
@@ -134,7 +135,7 @@ public final class HidLockController {
                         if(closed||generation!=epoch||profile!=BluetoothProfile.HID_DEVICE)return;
                         proxy=null;registered=registering=opening=connecting=false;
                         if(pending||pressedDevice!=null)fail("Bluetooth klavye bağlantısı kesildi.");
-                        else if(pairing||monitoring){pairing=false;monitoring=false;listener.message("Klavye profili bağlantısı kesildi.");}
+                        else if(pairing||monitoring){if(pairing)listener.pairingEnded();pairing=false;monitoring=false;listener.message("Klavye profili bağlantısı kesildi.");}
                     });
                 }
             },BluetoothProfile.HID_DEVICE);

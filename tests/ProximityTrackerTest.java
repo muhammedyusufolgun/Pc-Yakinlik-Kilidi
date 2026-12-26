@@ -18,6 +18,11 @@ public final class ProximityTrackerTest {
         for(int i=0;i<14;i++)if(t.observe(-78,14600+i*500))alarms++;
         check(alarms==2);check(!t.hasSignal(30000));t.expire(30000);check(!t.isFar());
         check(!t.observe(127,31000));check(!t.hasSignal(31000));
+        t.reset();t.setStaleMs(40000);
+        check(!t.observe(-59,0));check(!t.observe(-59,12000));check(!t.observe(-59,24000));
+        check(t.hasSignal(44000));int slowAlarms=0;
+        for(int i=0;i<10;i++)if(t.observe(-80,36000+i*12000))slowAlarms++;
+        check(slowAlarms==1&&t.isFar());t.expire(200000);check(!t.hasSignal(200000)&&!t.isFar());
         System.out.println("ProximityTracker tests passed");
     }
 }
