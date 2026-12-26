@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.7.0 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.7.1 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -53,3 +53,7 @@ Yatay gösterge genişletildi. Tahmini RSSI mesafesi ≤1 m yeşil, 1–1,5 m ye
 ## 1.7.0 — Gerçek cihaza özel çift nokta kalibrasyonu
 
 Sabit -59 dBm referansı kaldırıldı. İlk gerçek RSSI alındığında göstergeye dokunarak 1 m ve 2 m konumlarında, telefonu aynı yönde sabit tutarak kalibrasyon yapın. Bir RSSI kaynağının kalibrasyonu diğer kaynağa uygulanmaz. Dengesiz veya yeterince ayrışmayan örnekler reddedilir; kalibrasyonsuz otomatik mesafe kilidi gönderilmez. Medyan filtre, birkaç doğrulama ölçümü ve yakın bölgeden ayrılma koşulu tek uç değerin yanlış kilit oluşturmasını azaltır. Tahmini mesafe sadece renk bandıyla ifade edilir; GPS koordinatı okunmaz. Doğrulanmış uzaklaşma için 2 m referansından zayıf, tutarlı sinyal gerekir; klasik tarama daha yavaştır. Sinyal aniden yakın bölgede kaybolursa otomatik kilit askıya alınır, Windows Dinamik Kilit yedeği önerilir. İlk kalibrasyondan sonra yeniden 1 m yakına dönmek gerekir. Kalibrasyon sırasında otomatik kilit devre dışıdır. Windows oturum açma işlemi Windows Hello, PIN veya parola ile doğrulanmalıdır; HID üzerinden kimlik doğrulama bilgisi saklanmaz veya gönderilmez. Alt açıklama iki ortalı satıra ayrıldı.
+
+## 1.7.1 — Tek noktalı yakın referans, kalibrasyon döngüsü düzeltmesi
+
+Varsayılan kalibrasyon artık yalnızca bilgisayarın yaklaşık 1 m yakınında alınan kararlı örneklerin medyanıdır. İkinci mesafe zorunlu değildir. İsteğe bağlı çift nokta kalibrasyonu yetersiz ayrışırsa, iyi olan yakın referans kaydedilir ve gerçek metre iddiası içermeyen sinyal bazlı moda geçilir. Gösterge Yakın–Uzak olarak etiketlenir; kademeler referansa göre zayıflama düzeyini ifade eder. Yakın referansın doğal dalgalanmasına bağlı eşik en az 8 dB, daha gürültülü ölçümlerde daha yüksektir. Medyan filtre, birkaç tutarlı örnek ve yakın konumdan ayrılma koşulu korunur. Tek noktalı mod tam 2 m kilit garantisi vermez; Bluetooth sinyali fiziksel uzaklıkla her zaman ayrışmaz. Çok zayıf veya aşırı dalgalanan yakın referans otomatik kilit için kabul edilmez. Manuel Windows+L korunur. 

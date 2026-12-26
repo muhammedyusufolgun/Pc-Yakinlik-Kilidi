@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
     private AlertDialog hostDialog;
     private String authorizedAddress="";
     private long discoverableUntil=0;
-    private TextView proximityStatus;
+    private TextView proximityStatus,gaugeStart,gaugeEnd;
     private LinearLayout gaugeFrame;
     private final View[] bars=new View[4];
     private final int[] renderedBars=new int[4];
@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     private String measurementStatus="Ölçüm bekleniyor";
     private int measurementSource=-1;
     private long lastRawAt=-1,calDeadline=0;
-    private boolean calibrating=false;
+    private boolean calibrating=false,calTwoPoint=false;
     private int calSource=-1,calPhase=0;
     private double calNear,calNoise;
     private ProximityTracker.Collector calCollector;
@@ -71,7 +71,11 @@ public class MainActivity extends Activity {
         public void run(){
             if(!foreground)return;
             long now=SystemClock.elapsedRealtime();
-            if(calibrating&&calCollector!=null&&now>=calDeadline)finishCalibration(false,"Yeterli kararlı sinyal alınamadı. Tekrar deneyin.");
+            if(calibrating&&calCollector!=null&&now>=calDeadline){
+                if(calTwoPoint&&calPhase==2&&calSource==measurementSource)
+                    saveCalibration(ProximityTracker.Calibration.relative(calNear,calNoise),calSource,"2 m ölçümü alınamadı; yakın referans kaydedildi.");
+                else finishCalibration(false,"Yeterli kararlı yakın sinyal alınamadı. Tekrar deneyin.");
+            }
             if(!calibrating&&scanPermitted()&&locationEnabled()&&tracker.checkSignalLoss(now)){
                 triggerAlert("Bluetooth ölçüm sinyali kesildi");
             }
@@ -399,6 +403,7 @@ public class MainActivity extends Activity {
         TextView heading=label("Kilitleme Mesafesi",18,INK,true);add(card,heading,-2,0);
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER);
         TextView zero=label("0",15,Color.BLACK,true), two=label("2m+",15,Color.BLACK,true);
+        gaugeStart=zero;gaugeEnd=two;
         LinearLayout.LayoutParams zeroP=new LinearLayout.LayoutParams(-2,-2);zeroP.rightMargin=dp(8);row.addView(zero,zeroP);
         gaugeFrame=new LinearLayout(this);gaugeFrame.setOrientation(LinearLayout.HORIZONTAL);
         gaugeFrame.setGravity(Gravity.CENTER);gaugeFrame.setPadding(dp(3),dp(3),dp(3),dp(3));gaugeFrame.setBackground(bg(Color.WHITE,5,0xff334155));
@@ -410,7 +415,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams twoP=new LinearLayout.LayoutParams(-2,-2);twoP.leftMargin=dp(8);row.addView(two,twoP);
         add(card,row,-2,9);
         proximityStatus=label("Ölçüm bekleniyor",12,GRAY,false);add(card,proximityStatus,-2,7);
-        row.setOnClickListener(v->retryScan());proximityStatus.setOnClickListener(v->retryScan());row.setContentDescription("Yakınlık göstergesi. 1 metre yeşil, 1,5 metre sarı, 1,8 metre turuncu, daha uzak kırmızı. Yeniden ölçmek için dokunun.");
+        row.setOnClickListener(v->retryScan());proximityStatus.setOnClickListener(v->retryScan());row.setContentDescription("Yakınlık göstergesi. Sinyal zayıfladıkça yeşilden kırmızıya doğru dolan gösterge. Kalibrasyon için dokunun.");
         refreshGauge();
     }
     private boolean scanPermitted(){
@@ -443,11 +448,11 @@ public class MainActivity extends Activity {
         if(calibrating){toast("Kalibrasyon sürüyor.");return;}
         long now=SystemClock.elapsedRealtime();
         if(lastRawAt>=0&&now-lastRawAt<=(measurementSource==PcSignalMonitor.CLASSIC?PcSignalMonitor.CLASSIC_STALE:ProximityTracker.STALE_MS)){
-            if(!tracker.isCalibrated()){beginCalibration();return;}
+            if(!tracker.isCalibrated()){beginCalibration(false);return;}
             new AlertDialog.Builder(this).setTitle("Yakınlık ölçümü")
-                .setMessage("Bu bilgisayar için ölçümü tekrar kalibre edebilir veya taramayı yeniden başlatabilirsiniz.")
-                .setPositiveButton("Kalibre et",(d,w)->beginCalibration())
-                .setNeutralButton("Yeniden ölç",(d,w)->restartScan())
+                .setItems(new String[]{"Yakın referans (önerilen)","1 ve 2 m kalibrasyonu","Yeniden ölç"},(d,w)->{
+                    if(w==0)beginCalibration(false);else if(w==1)beginCalibration(true);else restartScan();
+                })
                 .setNegativeButton("Kapat",null).show();return;
         }
         if(signalMonitor!=null&&signalMonitor.isRunning()&&now-lastManualScan<15000){
@@ -465,19 +470,21 @@ public class MainActivity extends Activity {
         String key=calKey(source);
         android.content.SharedPreferences prefs=getPreferences(0);
         if(!prefs.contains(key+"one")||!prefs.contains(key+"two")||!prefs.contains(key+"noise"))return null;
-        ProximityTracker.Calibration c=new ProximityTracker.Calibration(prefs.getFloat(key+"one",0),prefs.getFloat(key+"two",0),prefs.getFloat(key+"noise",0));
+        boolean relative=prefs.getBoolean(key+"relative",false);
+        ProximityTracker.Calibration c=relative?ProximityTracker.Calibration.relative(prefs.getFloat(key+"one",0),prefs.getFloat(key+"noise",0)):
+            new ProximityTracker.Calibration(prefs.getFloat(key+"one",0),prefs.getFloat(key+"two",0),prefs.getFloat(key+"noise",0));
         return c.valid()?c:null;
     }
     private int preferredSource(){
         int source=getPreferences(0).getInt("rssi_cal_source_"+address,-1);
         return savedCalibration(source)!=null?source:-1;
     }
-    private void beginCalibration(){
+    private void beginCalibration(boolean twoPoint){
         if(!foreground||pairingRequested||!authorized()||!scanPermitted()||!locationEnabled())return;
         if(measurementSource<0||measurementSource>PcSignalMonitor.CLASSIC||lastRawAt<0){
             toast("Önce bilgisayardan sinyal alınması gerekiyor.");return;
         }
-        calibrating=true;calSource=measurementSource;calPhase=1;calCollector=null;
+        calibrating=true;calTwoPoint=twoPoint;calSource=measurementSource;calPhase=1;calCollector=null;
         stopAlarm();alertStatus="";alarmLockSent=false;tracker.setCalibration(null);
         promptCalibration(1);
     }
@@ -485,8 +492,9 @@ public class MainActivity extends Activity {
         calPhase=phase;calCollector=null;calDeadline=0;
         if(!foreground||!calibrating)return;
         String metres=phase==1?"1":"2";
-        calDialog=new AlertDialog.Builder(this).setTitle(metres+" metre kalibrasyonu")
-            .setMessage("Telefonu bilgisayardan "+metres+" metre uzaklığa yerleştirin. Telefonu aynı yön ve tutuşta sabit tutun, sonra Ölç'e dokunun. Kalibrasyon sırasında otomatik kilit kapalıdır.")
+        calDialog=new AlertDialog.Builder(this).setTitle(calTwoPoint?metres+" metre kalibrasyonu":"Yakın referans")
+            .setMessage(calTwoPoint?("Telefonu bilgisayardan "+metres+" metre uzakta ve sabit tutun. Ölç'e dokunun."):
+                "Telefonu bilgisayarın yaklaşık 1 metre yakınında, normal kullanım yönünde sabit tutun. Ölç'e dokunun. Tek ölçüm aşamasıyla sinyal bazlı kilit hazırlanacak; kesin 2 m olarak ölçülmez.")
             .setPositiveButton("Ölç",(d,w)->{
                 calDialog=null;
                 if(!calibrating||calSource!=measurementSource)return;
@@ -504,29 +512,45 @@ public class MainActivity extends Activity {
         if(!calCollector.add(rssi,now)||!calCollector.ready())return;
         double median=calCollector.median(),spread=calCollector.spread();
         calCollector=null;
-        if(spread>6){
-            finishCalibration(false,"Sinyal fazla dalgalanıyor. Telefonu sabit tutarak tekrar deneyin.");return;
+        if(calPhase==1){
+            calNear=median;calNoise=spread;
+            // A single robust near reference is enough for the signal-based mode.
+            ProximityTracker.Calibration relative=ProximityTracker.Calibration.relative(calNear,calNoise);
+            if(!relative.valid()){
+                finishCalibration(false,"Yakın sinyal çok zayıf veya dalgalı. Telefonu sabit ve biraz daha yakın tutup tekrar deneyin.");return;
+            }
+            if(!calTwoPoint||spread>6){
+                saveCalibration(relative,source,calTwoPoint?"Mesafe ayrımı güvenilir değil. Sinyal bazlı yakın referans kaydedildi.":"Yakın referans kaydedildi. Sinyal bazlı kilit hazır.");
+                return;
+            }
+            promptCalibration(2);return;
         }
-        if(calPhase==1){calNear=median;calNoise=spread;promptCalibration(2);return;}
         ProximityTracker.Calibration c=new ProximityTracker.Calibration(calNear,median,Math.max(calNoise,spread));
         if(!c.valid()){
-            // Overlapping or non-monotonic signals cannot distinguish the requested distance.
-            finishCalibration(false,"1 ve 2 metre sinyalleri yeterince ayrışmadı. Otomatik kilit etkinleştirilmedi.");return;
+            // Do not send the user back into an impossible two-point calibration loop.
+            ProximityTracker.Calibration relative=ProximityTracker.Calibration.relative(calNear,calNoise);
+            saveCalibration(relative,source,"1–2 m ayrımı yapılamadı; sinyal bazlı mod kaydedildi. Tekrar bilgisayarın yakınına dönün.");
+            return;
         }
+        saveCalibration(c,source,"Mesafe kalibrasyonu hazır. Bilgisayarın 1 m yakınına dönün.");
+    }
+    private void saveCalibration(ProximityTracker.Calibration c,int source,String message){
+        if(!c.valid()){finishCalibration(false,"Sinyal güvenilir değil. Otomatik kilit etkinleştirilemedi.");return;}
         String key=calKey(source);
         getPreferences(0).edit().putFloat(key+"one",(float)c.one).putFloat(key+"two",(float)c.two)
-            .putFloat(key+"noise",(float)c.noise).putInt("rssi_cal_source_"+address,source).apply();
-        finishCalibration(true,"Kalibrasyon hazır. Otomatik kilidi kurmak için tekrar 1 m yakına dönün.");
+            .putFloat(key+"noise",(float)c.noise).putBoolean(key+"relative",c.relative)
+            .putInt("rssi_cal_source_"+address,source).apply();
+        finishCalibration(true,message);
     }
     private void finishCalibration(boolean success,String message){
         if(!calibrating)return;
         int oldSource=calSource;
-        calibrating=false;calCollector=null;calSource=-1;calPhase=0;calDeadline=0;
+        calibrating=false;calTwoPoint=false;calCollector=null;calSource=-1;calPhase=0;calDeadline=0;
         AlertDialog old=calDialog;calDialog=null;if(old!=null&&old.isShowing())old.dismiss();
         if(!success&&message!=null){
             // A failed recalibration must not fall back to a known questionable calibration.
             String key=calKey(oldSource);
-            getPreferences(0).edit().remove(key+"one").remove(key+"two").remove(key+"noise").apply();
+            getPreferences(0).edit().remove(key+"one").remove(key+"two").remove(key+"noise").remove(key+"relative").apply();
         }
         tracker.setCalibration(savedCalibration(measurementSource));alertStatus="";alarmLockSent=false;
         if(message!=null&&foreground)toast(message);
@@ -568,7 +592,10 @@ public class MainActivity extends Activity {
             if(a==null||target==null||!a.isEnabled())return;
             signalMonitor=new PcSignalMonitor(this,a,target,new PcSignalMonitor.Listener(){
                 public void sourceChanged(int source){
-                    if(calibrating&&calSource!=source)finishCalibration(false,"Ölçüm kaynağı değişti. Yeniden kalibre edin.");
+                    if(calibrating&&calSource!=source){
+                        if(calTwoPoint&&calPhase==2)saveCalibration(ProximityTracker.Calibration.relative(calNear,calNoise),calSource,"Ölçüm kaynağı değişti; önceki kaynak için yakın referans kaydedildi.");
+                        else finishCalibration(false,"Ölçüm kaynağı değişti. Yeni sinyal geldiğinde yakın referansı ölçün.");
+                    }
                     if(tracker.checkSignalLoss(SystemClock.elapsedRealtime()))triggerAlert("Bluetooth ölçüm sinyali kesildi");
                     tracker.changeSource(source==PcSignalMonitor.CLASSIC?PcSignalMonitor.CLASSIC_STALE:ProximityTracker.STALE_MS);
                     measurementSource=source;lastRawAt=-1;tracker.setCalibration(savedCalibration(source));refreshGauge();
@@ -611,6 +638,11 @@ public class MainActivity extends Activity {
         if(proximityStatus==null)return;
         long now=SystemClock.elapsedRealtime();
         boolean live=tracker.isReady(now)&&scanPermitted()&&locationEnabled()&&!calibrating;
+        boolean relative=tracker.isRelative()||(!tracker.isCalibrated()&&!calTwoPoint);
+        if(gaugeStart!=null){String left=relative?"Yakın":"0",right=relative?"Uzak":"2m+";
+            if(!gaugeStart.getText().toString().equals(left))gaugeStart.setText(left);
+            if(!gaugeEnd.getText().toString().equals(right))gaugeEnd.setText(right);
+        }
         boolean loss=hidLost||tracker.isLost();
         int active=calibrating?-1:((hidLost||(tracker.isLost()&&tracker.lockRecommended())||now<alarmEnd)?3:(live?tracker.bin():-1));
         boolean blink=active==3&&now<alarmEnd&&(((alarmEnd-now)/180)%2==0);
@@ -621,16 +653,16 @@ public class MainActivity extends Activity {
         }
         if(calibrating){
             proximityStatus.setTextColor(INK);
-            proximityStatus.setText(calPhase+" m kalibrasyonu"+(calCollector==null?" · hazır olduğunuzda Ölç":(" · "+calCollector.count()+"/"+calCollector.target()+" ölçüm")));
+            proximityStatus.setText((calTwoPoint?calPhase+" m kalibrasyonu":"Yakın referans")+(calCollector==null?" · hazır olduğunuzda Ölç":(" · "+calCollector.count()+"/"+calCollector.target()+" ölçüm")));
         }else if(loss){
             proximityStatus.setTextColor(0xffb91c1c);
             proximityStatus.setText(!alertStatus.isEmpty()?alertStatus:(hidLost?"Bluetooth klavye bağlantısı kesildi":"Bluetooth ölçüm sinyali kesildi"));
         }else if(live){
             String source=measurementSource==PcSignalMonitor.CLASSIC?"Klasik BT":(measurementSource==PcSignalMonitor.BLE?"BLE":"Bağlantı RSSI");
-            String[] bands={"1 m ve altı","1–1,5 m","1,5–1,8 m","1,8 m üzeri"};
-            String distance="Tahmini "+bands[tracker.bin()]+" · "+source;
+            String[] bands=tracker.isRelative()?new String[]{"Yakın","Sinyal azalıyor","Sinyal zayıf","Sinyal çok zayıf"}:new String[]{"1 m ve altı","1–1,5 m","1,5–1,8 m","1,8 m üzeri"};
+            String distance=(tracker.isRelative()?"Sinyal bazlı: ":"Tahmini ")+bands[tracker.bin()]+" · "+source;
             if(tracker.isFar()&&!alertStatus.isEmpty())distance+=" · "+alertStatus;
-            else if(!tracker.isArmed())distance+=" · 1 m yakına dönün";
+            else if(!tracker.isArmed())distance+=" · bilgisayara yaklaşın";
             else if(tracker.isFar()&&!tracker.lockRecommended())distance+=" · doğrulanıyor";
             proximityStatus.setText(distance);
             proximityStatus.setTextColor(tracker.isFar()?0xffb91c1c:GRAY);
@@ -640,7 +672,7 @@ public class MainActivity extends Activity {
             else if(!scanPermitted())proximityStatus.setText("Ölçüm izni için göstergeye dokunun");
             else if(!locationEnabled())proximityStatus.setText("Konum kapalı · açmak için göstergeye dokunun");
             else if(pairingRequested)proximityStatus.setText("Klavye eşleştirmesi bekleniyor");
-            else if(lastRawAt>=0&&!tracker.isCalibrated())proximityStatus.setText("1 m / 2 m kalibrasyonu için göstergeye dokunun");
+            else if(lastRawAt>=0&&!tracker.isCalibrated())proximityStatus.setText("Yakın referans için göstergeye dokunun");
             else if(lastRawAt>=0&&tracker.isCalibrated())proximityStatus.setText("Kararlı ölçüm bekleniyor…");
             else proximityStatus.setText(measurementStatus);
         }

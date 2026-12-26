@@ -27,6 +27,20 @@ public final class ProximityTrackerTest {
         ProximityTracker.Collector col=new ProximityTracker.Collector(false);
         for(int i=0;i<10;i++)col.add(i==2?-105:-79,i*250);
         check(col.ready()&&col.median()==-79&&col.spread()==0);
+        // Same signal at 1 and 2 metres must not block the near-only alternative.
+        check(!new ProximityTracker.Calibration(-82,-82,1).valid());
+        ProximityTracker.Calibration relative=ProximityTracker.Calibration.relative(-82,1);
+        check(relative.valid()&&relative.relative);
+        t.changeSource(ProximityTracker.STALE_MS);t.setCalibration(relative);
+        for(int i=0;i<6;i++)check(!t.observe(-82,i*500));
+        check(t.isRelative()&&t.isArmed()&&t.bin()==0);
+        check(!t.observe(-116,3000));check(!t.observe(-82,3500)&&t.bin()==0);
+        int fallbackAlarms=0;for(int i=0;i<12;i++)if(t.observe(-93,4000+i*500))fallbackAlarms++;
+        check(fallbackAlarms==1&&t.lockRecommended()&&t.bin()==3);
+        t.setCalibration(relative);
+        for(int i=0;i<6;i++)t.observe(-82,i*500);
+        check(t.checkSignalLoss(7501)&&!t.lockRecommended()); // sudden close-range drop is not distance
+        check(!ProximityTracker.Calibration.relative(-124,6).valid());
         System.out.println("ProximityTracker tests passed");
     }
 }

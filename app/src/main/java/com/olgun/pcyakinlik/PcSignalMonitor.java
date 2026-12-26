@@ -63,7 +63,7 @@ public final class PcSignalMonitor {
         catch(RuntimeException e){return false;}
     }
     private void emit(int rssi,int source){
-        if(!running||phase!=source||rssi>=0||rssi<-110||!matches(device))return;
+        if(!running||phase!=source||rssi>=0||rssi<ProximityTracker.MIN_RSSI||!matches(device))return;
         lastSample=now();misses=0;
         listener.sample(rssi,source);
     }
@@ -147,7 +147,7 @@ public final class PcSignalMonitor {
                 BluetoothDevice found=i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if(!matches(found))return;
                 int rssi=i.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE);
-                if(rssi>=0||rssi<-110)return;
+                if(rssi>=0||rssi<ProximityTracker.MIN_RSSI)return;
                 emit(rssi,CLASSIC);
                 // Minimize discovery impact on the keyboard connection.
                 finishDiscovery(true);
