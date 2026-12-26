@@ -41,6 +41,21 @@ public final class ProximityTrackerTest {
         for(int i=0;i<6;i++)t.observe(-82,i*500);
         check(t.checkSignalLoss(7501)&&!t.lockRecommended()); // sudden close-range drop is not distance
         check(!ProximityTracker.Calibration.relative(-124,6).valid());
+        // Calibration itself arms the departure detector on classic BT.
+        t.changeSource(30000);t.setCalibration(relative);t.armFromNearReference(0);
+        check(t.isArmed()&&t.displayBin()==0);
+        check(!t.observe(-93,2000));check(t.displayBin()!=3);
+        check(t.observe(-93,4000)&&t.displayBin()==3&&t.lockRecommended());
+        check(!t.observe(-93,6000));
+        // A temporary close-range outage may warn but must not consume the next departure.
+        t.changeSource(30000);t.setCalibration(relative);t.armFromNearReference(0);
+        check(t.checkSignalLoss(30001)&&!t.lockRecommended()&&!t.hasAlarm());
+        check(!t.observe(-93,32000));check(t.observe(-93,34000)&&t.displayBin()==3);
+        // Stored reference: yellow near-ish readings also make the detector ready.
+        t.changeSource(30000);t.setCalibration(relative);
+        for(int i=0;i<5;i++)check(!t.observe(-86,i*2000));
+        check(t.isArmed()&&t.bin()==1);
+        check(!t.observe(-93,12000));check(t.observe(-93,14000));
         System.out.println("ProximityTracker tests passed");
     }
 }

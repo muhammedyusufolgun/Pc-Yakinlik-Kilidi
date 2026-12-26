@@ -185,7 +185,7 @@ public final class PcSignalMonitor {
     private void finishDiscovery(boolean cancel){
         boolean wasOwn=ownDiscovery;ownDiscovery=false;observingDiscovery=false;
         if(cancel&&wasOwn)try{adapter.cancelDiscovery();}catch(RuntimeException ignored){}
-        nextDiscovery=now()+3500;
+        nextDiscovery=now()+1200;
     }
     /** Leave the radio available while Windows+L or a HID connection is being sent. */
     public void leaveRadioForKeyboard(){

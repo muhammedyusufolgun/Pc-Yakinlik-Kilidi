@@ -84,16 +84,28 @@ public final class ProximityTracker {
     public boolean hasMeasurement(){return lastSeen>=0;}
     public boolean hasSignal(long now){return lastSeen>=0&&now-lastSeen<=staleMs;}
     public boolean isReady(long now){return isCalibrated()&&hasSignal(now)&&stableZone>=0;}
+    /** A successful near-point collection is real evidence; do not require the user to repeat it. */
+    public void armFromNearReference(long now){
+        if(!isCalibrated()||now<0)return;
+        reset();armed=true;stableZone=0;filteredRssi=calibration.one;lastSeen=lastAccepted=now;nearCount=2;
+    }
     public int bin(){return stableZone;}
+    /** Orange means red is still being verified; red means the departure event was emitted. */
+    public int displayBin(){return stableZone==3&&!(latched&&lockRecommended)?2:stableZone;}
+    public double signalDrop(){return calibration==null?0:Math.max(0,calibration.one-filteredRssi);}
+    public double requiredDrop(){return calibration==null?0:calibration.one-calibration.lockThreshold();}
     public boolean isFar(){return stableZone==3;}
     public boolean isLost(){return lost;}
     public boolean hasAlarm(){return latched;}
     public boolean isArmed(){return armed;}
     public boolean lockRecommended(){return lockRecommended;}
     private boolean alarm(boolean eligible){
-        lost=true;lockRecommended=eligible;
+        boolean wasLost=lost;lost=true;
         if(latched)return false;
-        latched=true;return true;
+        // Loss without a confirmed departure must not consume the next distance event.
+        lockRecommended=eligible;
+        if(eligible){latched=true;return true;}
+        return !wasLost;
     }
     public boolean markLinkLoss(){
         // Still warn on an actual link loss, but a sudden loss while near is not evidence of distance.
@@ -110,29 +122,33 @@ public final class ProximityTracker {
         if(rssi>=0||rssi<MIN_RSSI||!isCalibrated())return false;
         if(lastAccepted>=0&&now-lastAccepted<(slow?1000:180))return false;
         if(lastSeen>=0&&now-lastSeen>staleMs){
-            window.clear();nearCount=farCount=0;farSince=-1;stableZone=-1;armed=false;lockRecommended=false;
+            window.clear();nearCount=farCount=0;farSince=-1;stableZone=-1;
+            // Preserve a verified near reference over a short interruption on the same source.
+            // New samples are still required; no command can be sent from the old data.
+            if(!latched)lockRecommended=false;
         }
         lastSeen=lastAccepted=now;lost=false;
         int size=slow?3:5;
         window.add(rssi);while(window.size()>size)window.removeFirst();
-        // A source must actually deliver several independent samples before any colour or lock.
-        if(window.size()<3)return false;
+        boolean rawWeak=rssi<=calibration.lockThreshold();
+        if(rawWeak){if(farSince<0)farSince=now;farCount++;}
+        else{farCount=0;farSince=-1;}
+        // Median suppresses isolated deep fades. A calibrated, armed classic link needs
+        // two *independent* weak inquiry samples, rather than two more after a red median.
+        if(window.size()<(slow&&armed?2:3))return false;
         filteredRssi=median(window);stableZone=calibration.zone(filteredRssi);
         if(stableZone<=1){
-            farSince=-1;farCount=0;lockRecommended=false;
-            if(!isRelative()||stableZone==0){if(++nearCount>=2){armed=true;latched=false;}}
-            else nearCount=0;
+            if(!rawWeak){
+                lockRecommended=false;
+                if(++nearCount>=2){armed=true;latched=false;}
+            }else nearCount=0;
             return false;
         }
         nearCount=0;
-        boolean weak=filteredRssi<=calibration.lockThreshold()&&rssi<=calibration.lockThreshold();
-        if(!weak){farCount=0;farSince=-1;lockRecommended=false;return false;}
-        if(farSince<0)farSince=now;
-        farCount++;
-        // 3 confirmed fast samples / 2 distinct classic inquiries; never act on one bad sample.
-        if(armed&&!latched&&farCount>=(slow?2:3)&&now-farSince>=(slow?1500:900)){
-            latched=true;lockRecommended=true;return true;
-        }
+        boolean verified=stableZone==3&&filteredRssi<=calibration.lockThreshold()&&rawWeak&&
+            farCount>=(slow?2:3)&&farSince>=0&&now-farSince>=(slow?1500:900);
+        if(armed&&!latched&&verified){latched=true;lockRecommended=true;return true;}
+        if(!latched)lockRecommended=false;
         return false;
     }
 }

@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
     private PcSignalMonitor signalMonitor;
     private boolean foreground=false;
     private long nextScanAttempt=0, alarmEnd=0, lastManualScan=0;
+    private long autoUntil=0,nextAutoTry=0;
+    private boolean autoReconnectTried=false;
     private String measurementStatus="Ölçüm bekleniyor";
     private int measurementSource=-1;
     private long lastRawAt=-1,calDeadline=0;
@@ -79,6 +81,7 @@ public class MainActivity extends Activity {
             if(!calibrating&&scanPermitted()&&locationEnabled()&&tracker.checkSignalLoss(now)){
                 triggerAlert("Bluetooth ölçüm sinyali kesildi");
             }
+            if(autoUntil>0&&now>=nextAutoTry)tryAlertLock(now);
             refreshGauge();
             proximityHandler.postDelayed(this,100);
         }
@@ -230,20 +233,46 @@ public class MainActivity extends Activity {
     private boolean automaticLock(){
         if(Build.VERSION.SDK_INT<28||!foreground||pairingRequested||!authorized()||calibrating||!tracker.lockRecommended())return false;
         BluetoothDevice target=selectedDevice();
+        if(target==null||hidLock==null||!hidLock.isConnected(target))return false;
         if(signalMonitor!=null)signalMonitor.leaveRadioForKeyboard();
-        return target!=null&&hidLock!=null&&hidLock.lockIfConnected(target);
+        return hidLock.lockIfConnected(target);
     }
     private void triggerAlert(String reason){
         if(!foreground||pairingRequested||!authorized()||calibrating)return;
         boolean eligible=tracker.lockRecommended();
-        // A momentary scan interruption while the phone is close is not a departure.
         if(!eligible&&!hidLost&&!reason.contains("kesilmek üzere")){
             alertStatus="Sinyal kesildi · otomatik kilit askıda";
             refreshGauge();return;
         }
-        alarmLockSent=eligible&&automaticLock();startAlarm();
-        alertStatus=reason+(alarmLockSent?" · Windows+L gönderiliyor":(eligible?" · HID yok, Dinamik Kilit yedeği":" · mesafe doğrulanmadı"));
+        startAlarm();alarmLockSent=false;autoUntil=0;autoReconnectTried=false;
+        alertStatus=reason+(eligible?" · Windows+L hazırlanıyor":" · mesafe doğrulanmadı");
+        if(eligible){
+            long now=SystemClock.elapsedRealtime();
+            autoUntil=now+1800;nextAutoTry=now;tryAlertLock(now);
+        }
         refreshGauge();
+    }
+    private void tryAlertLock(long now){
+        if(autoUntil<=0)return;
+        if(!foreground||pairingRequested||calibrating||!authorized()||!tracker.lockRecommended()){
+            autoUntil=0;return;
+        }
+        if(now>=autoUntil){
+            autoUntil=0;alertStatus="Windows+L iletilemedi · klavye bağlantısını kontrol edin";return;
+        }
+        nextAutoTry=now+250;
+        if(automaticLock()){
+            alarmLockSent=true;autoUntil=0;
+            alertStatus="Windows+L gönderiliyor";
+        }else if(!autoReconnectTried&&Build.VERSION.SDK_INT>=28){
+            BluetoothDevice target=selectedDevice();
+            if(target!=null&&(hidLock==null||!hidLock.isConnected(target))){
+                // A short retry only; never retain a stale key command after the alert.
+                autoReconnectTried=true;
+                if(signalMonitor!=null)signalMonitor.leaveRadioForKeyboard();
+                ensureHid().monitor(target);
+            }
+        }
     }
     private void handleHidLink(boolean connected){
         if(!foreground||pairingRequested||!authorized())return;
@@ -251,14 +280,7 @@ public class MainActivity extends Activity {
             boolean newlyConnected=!hidWasConnected;
             hidWasConnected=true;
             boolean wasLost=hidLost;hidLost=false;
-            long now=SystemClock.elapsedRealtime();
-            // Send only for a fresh red measurement, or for a brief drop within its current alert.
-            if(newlyConnected&&!calibrating&&!alarmLockSent&&tracker.lockRecommended()&&
-               ((tracker.isReady(now)&&tracker.isFar())||
-                (wasLost&&now<alarmEnd&&tracker.isLost()))){
-                alarmLockSent=automaticLock();
-                if(alarmLockSent)alertStatus="Bağlantı hazır · Windows+L gönderiliyor";
-            }
+            if(newlyConnected&&autoUntil>0)tryAlertLock(SystemClock.elapsedRealtime());
             if(wasLost&&!tracker.isLost()&&!tracker.isFar())alertStatus="";
         }else if(hidWasConnected){
             hidWasConnected=false;hidLost=true;
@@ -350,6 +372,7 @@ public class MainActivity extends Activity {
                 public void automaticResult(boolean sent){
                     if(!foreground)return;
                     alarmLockSent=sent;
+                    if(sent)autoUntil=0;
                     alertStatus=sent?"Windows+L gönderildi":"Windows+L doğrulanamadı · Dinamik Kilit yedeği";
                     refreshGauge();
                 }
@@ -545,6 +568,7 @@ public class MainActivity extends Activity {
     private void finishCalibration(boolean success,String message){
         if(!calibrating)return;
         int oldSource=calSource;
+        boolean atNearPoint=success&&calPhase==1&&oldSource==measurementSource&&lastRawAt>=0;
         calibrating=false;calTwoPoint=false;calCollector=null;calSource=-1;calPhase=0;calDeadline=0;
         AlertDialog old=calDialog;calDialog=null;if(old!=null&&old.isShowing())old.dismiss();
         if(!success&&message!=null){
@@ -553,6 +577,7 @@ public class MainActivity extends Activity {
             getPreferences(0).edit().remove(key+"one").remove(key+"two").remove(key+"noise").remove(key+"relative").apply();
         }
         tracker.setCalibration(savedCalibration(measurementSource));alertStatus="";alarmLockSent=false;
+        if(atNearPoint)tracker.armFromNearReference(lastRawAt);
         if(message!=null&&foreground)toast(message);
         refreshGauge();
     }
@@ -604,7 +629,7 @@ public class MainActivity extends Activity {
                     if(!foreground||pairingRequested||source!=measurementSource||!scanPermitted()||!locationEnabled())return;
                     long now=SystemClock.elapsedRealtime();lastRawAt=now;
                     if(calibrating){calibrationSample(rssi,source,now);refreshGauge();return;}
-                    if(tracker.observe(rssi,now)&&!hidLost)triggerAlert("Doğrulanmış uzaklaşma");
+                    if(tracker.observe(rssi,now))triggerAlert("Doğrulanmış uzaklaşma");
                     if(!hidLost&&!tracker.hasAlarm()&&!tracker.isLost()&&!tracker.isFar()){alertStatus="";alarmLockSent=false;}
                     refreshGauge();
                 }
@@ -623,14 +648,14 @@ public class MainActivity extends Activity {
     private void startAlarm(){
         stopAlarm();
         alarmEnd=SystemClock.elapsedRealtime()+2000;
-        try{tone=new ToneGenerator(AudioManager.STREAM_NOTIFICATION,85);}
+        try{tone=new ToneGenerator(AudioManager.STREAM_ALARM,85);}
         catch(RuntimeException ignored){tone=null;}
         if(tone!=null)proximityHandler.post(alarmBeat);
         proximityHandler.postDelayed(alarmStop,2000);
     }
     private void stopAlarm(){
         proximityHandler.removeCallbacks(alarmBeat);proximityHandler.removeCallbacks(alarmStop);
-        alarmEnd=0;
+        alarmEnd=0;autoUntil=0;
         ToneGenerator old=tone;tone=null;
         if(old!=null){try{old.stopTone();old.release();}catch(RuntimeException ignored){}}
     }
@@ -644,7 +669,7 @@ public class MainActivity extends Activity {
             if(!gaugeEnd.getText().toString().equals(right))gaugeEnd.setText(right);
         }
         boolean loss=hidLost||tracker.isLost();
-        int active=calibrating?-1:((hidLost||(tracker.isLost()&&tracker.lockRecommended())||now<alarmEnd)?3:(live?tracker.bin():-1));
+        int active=calibrating?-1:((hidLost||(tracker.isLost()&&tracker.lockRecommended())||now<alarmEnd)?3:(live?tracker.displayBin():-1));
         boolean blink=active==3&&now<alarmEnd&&(((alarmEnd-now)/180)%2==0);
         for(int i=0;i<bars.length;i++){
             if(bars[i]==null)continue;
@@ -660,12 +685,15 @@ public class MainActivity extends Activity {
         }else if(live){
             String source=measurementSource==PcSignalMonitor.CLASSIC?"Klasik BT":(measurementSource==PcSignalMonitor.BLE?"BLE":"Bağlantı RSSI");
             String[] bands=tracker.isRelative()?new String[]{"Yakın","Sinyal azalıyor","Sinyal zayıf","Sinyal çok zayıf"}:new String[]{"1 m ve altı","1–1,5 m","1,5–1,8 m","1,8 m üzeri"};
-            String distance=(tracker.isRelative()?"Sinyal bazlı: ":"Tahmini ")+bands[tracker.bin()]+" · "+source;
+            int bin=tracker.displayBin();
+            String distance=(tracker.isRelative()?"Sinyal bazlı: ":"Tahmini ")+bands[bin]+" · "+source;
+            if(tracker.isRelative())distance+=" · "+Math.round(tracker.signalDrop())+"/"+Math.round(tracker.requiredDrop())+" dB";
             if(tracker.isFar()&&!alertStatus.isEmpty())distance+=" · "+alertStatus;
             else if(!tracker.isArmed())distance+=" · bilgisayara yaklaşın";
             else if(tracker.isFar()&&!tracker.lockRecommended())distance+=" · doğrulanıyor";
+            else if(tracker.isArmed()&&!tracker.hasAlarm())distance+=" · Kilit hazır";
             proximityStatus.setText(distance);
-            proximityStatus.setTextColor(tracker.isFar()?0xffb91c1c:GRAY);
+            proximityStatus.setTextColor(tracker.displayBin()==3?0xffb91c1c:GRAY);
         }else{
             proximityStatus.setTextColor(GRAY);
             if(address.isEmpty())proximityStatus.setText("Bilgisayar eşleştirilmedi");

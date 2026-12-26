@@ -95,7 +95,9 @@ public final class HidLockController {
     public boolean lockIfConnected(BluetoothDevice device){
         if(closed||pairing||pending||pressedDevice!=null||!isConnected(device))return false;
         target=device;pending=true;automatic=true;connecting=false;
-        listener.busy(true);sendLock();return pressedDevice!=null;
+        listener.busy(true);sendLock();
+        if(pressedDevice==null&&pending){pending=false;automatic=false;connecting=false;listener.busy(false);}
+        return pressedDevice!=null;
     }
     private void offerHost(BluetoothDevice device,int attempt){
         if(closed||!pairing||proxy==null||device==null)return;
