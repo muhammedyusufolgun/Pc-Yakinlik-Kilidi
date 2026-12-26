@@ -31,7 +31,7 @@ public final class PcSignalMonitor {
         void statusChanged(String status);
     }
     public static final int BLE=0,GATT_CLASSIC=1,GATT_LE=2,CLASSIC=3;
-    public static final long CLASSIC_STALE=20000;
+    public static final long CLASSIC_STALE=30000;
     private final Context context;
     private final BluetoothAdapter adapter;
     private final BluetoothDevice device;
@@ -39,7 +39,8 @@ public final class PcSignalMonitor {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private boolean running,receiverRegistered,ownDiscovery,observingDiscovery,gattConnected,readPending;
     private static final int COOLDOWN=4;
-    private int phase=-1,epoch,misses;
+    private int phase=-1,epoch,misses,orderIndex;
+    private final int[] order={BLE,GATT_CLASSIC,GATT_LE,CLASSIC};
     private String lastFailure="";
     private long started,lastSample=-1,lastRead=0,nextDiscovery=0,pauseDiscoveryUntil=0;
     private BluetoothLeScanner scanner;
@@ -52,9 +53,10 @@ public final class PcSignalMonitor {
     }
     public boolean isRunning(){return running;}
     private long now(){return SystemClock.elapsedRealtime();}
-    public void start(){
+    public void start(int preferred){
         if(running)return;
-        running=true;enter(BLE);handler.postDelayed(tick,TICK_MS);
+        if(preferred>=BLE&&preferred<=CLASSIC){int index=1;order[0]=preferred;for(int s:new int[]{BLE,GATT_CLASSIC,GATT_LE,CLASSIC})if(s!=preferred)order[index++]=s;}
+        orderIndex=0;running=true;enter(order[0]);handler.postDelayed(tick,TICK_MS);
     }
     private boolean matches(BluetoothDevice candidate){
         try{return candidate!=null&&device.getAddress().equalsIgnoreCase(candidate.getAddress())&&device.getBondState()==BluetoothDevice.BOND_BONDED;}
@@ -67,10 +69,7 @@ public final class PcSignalMonitor {
     }
     private void advance(String reason){
         lastFailure=reason;
-        if(phase==BLE)enter(CLASSIC);
-        else if(phase==CLASSIC)enter(GATT_CLASSIC);
-        else if(phase==GATT_CLASSIC)enter(GATT_LE);
-        else enter(COOLDOWN);
+        if(++orderIndex<order.length)enter(order[orderIndex]);else enter(COOLDOWN);
     }
     private void enter(int next){
         if(!running)return;
@@ -209,7 +208,7 @@ public final class PcSignalMonitor {
                 if(!receiverRegistered||((lastSample<0||time-lastSample>CLASSIC_STALE)&&misses>=2)){
                     advance("Klasik PC sinyali alınamadı");
                 }else if(!observingDiscovery&&time>=nextDiscovery&&time>=pauseDiscoveryUntil)beginDiscovery();
-            }else if(phase==COOLDOWN&&time-started>=30000){enter(BLE);}
+            }else if(phase==COOLDOWN&&time-started>=30000){orderIndex=0;enter(order[0]);}
         }catch(RuntimeException e){stop();}
         if(running)handler.postDelayed(tick,TICK_MS);
     }

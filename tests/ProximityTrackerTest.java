@@ -2,28 +2,31 @@ package com.olgun.pcyakinlik;
 public final class ProximityTrackerTest {
     static void check(boolean ok){if(!ok)throw new AssertionError("ProximityTracker check failed");}
     public static void main(String[] args){
-        check(ProximityTracker.zone(0.5)==0 && ProximityTracker.zone(1)==0);
-        check(ProximityTracker.zone(1.01)==1 && ProximityTracker.zone(1.5)==1);
-        check(ProximityTracker.zone(1.51)==2 && ProximityTracker.zone(1.8)==2);
-        check(ProximityTracker.zone(1.801)==3 && ProximityTracker.zone(2)==3 && ProximityTracker.zone(10)==3);
+        check(ProximityTracker.zone(1)==0&&ProximityTracker.zone(1.5)==1&&ProximityTracker.zone(1.8)==2&&ProximityTracker.zone(2)==3);
+        ProximityTracker.Calibration c=new ProximityTracker.Calibration(-78,-86,2);
+        check(c.valid());
+        check(!new ProximityTracker.Calibration(-80,-82,2).valid());
         ProximityTracker t=new ProximityTracker();
-        check(!t.hasSignal(0)&&!t.checkSignalLoss(10000));
-        check(!t.observe(-59,0)&&t.bin()==0);
-        check(!t.observe(-62,100)&&t.bin()==1);
-        check(!t.observe(-64,200)&&t.bin()==2);
-        check(t.observe(-67,300)&&t.bin()==3&&t.isFar());
-        check(!t.observe(-75,400)); // one alarm on departure
-        check(!t.observe(-50,500));check(!t.observe(-50,600));check(!t.hasAlarm());
-        check(t.observe(-75,700));check(!t.observe(-75,800));
-        t.reset();check(!t.observe(-59,0));check(!t.checkSignalLoss(3000));
-        check(t.checkSignalLoss(3001)&&t.isLost()&&!t.hasSignal(3001));
-        check(!t.checkSignalLoss(5000));t.changeSource(20000);
-        check(t.isLost()&&!t.hasSignal(6000)&&t.hasAlarm());
-        check(!t.observe(-59,6000));check(!t.observe(-59,7000));check(!t.isLost()&&!t.hasAlarm());
-        check(!t.checkSignalLoss(27000));check(t.checkSignalLoss(27001));
-        t.reset();check(t.observe(-80,0));check(!t.markLinkLoss());
-        t.reset();check(t.markLinkLoss()&&t.isLost());check(!t.markLinkLoss());
-        t.reset();check(!t.observe(127,0));check(!t.hasSignal(0));
+        check(!t.observe(-100,0)&&!t.isReady(0));
+        t.setCalibration(c);
+        for(int i=0;i<5;i++) check(!t.observe(-77,i*500));
+        check(t.isArmed()&&t.bin()==0);
+        check(!t.observe(-108,2500)&&t.bin()==0); // single bogus 87 m sample
+        check(!t.observe(-77,3000)&&t.bin()==0);
+        int alarms=0;for(int i=0;i<10;i++)if(t.observe(-91,3500+i*500))alarms++;
+        check(alarms==1&&t.lockRecommended());
+        for(int i=0;i<8;i++)t.observe(-77,9000+i*500);
+        check(t.isArmed()&&!t.hasAlarm()&&t.bin()==0);
+        check(t.checkSignalLoss(17501)&&!t.lockRecommended());
+        t.changeSource(30000);check(!t.isCalibrated()&&!t.isReady(18000));
+        t.setCalibration(c);
+        for(int i=0;i<5;i++)t.observe(-77,i*4000);
+        check(!t.observe(-105,20000)&&t.bin()==0);
+        alarms=0;for(int i=0;i<6;i++)if(t.observe(-91,24000+i*4000))alarms++;
+        check(alarms==1);
+        ProximityTracker.Collector col=new ProximityTracker.Collector(false);
+        for(int i=0;i<10;i++)col.add(i==2?-105:-79,i*250);
+        check(col.ready()&&col.median()==-79&&col.spread()==0);
         System.out.println("ProximityTracker tests passed");
     }
 }
