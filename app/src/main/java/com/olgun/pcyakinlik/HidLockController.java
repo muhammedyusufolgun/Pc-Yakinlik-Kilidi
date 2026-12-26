@@ -23,6 +23,8 @@ public final class HidLockController {
         void pairingReady();
         void pairingEnded();
         void hostCandidate(BluetoothDevice device);
+        void linkStateChanged(BluetoothDevice device,int state);
+        void automaticResult(boolean sent);
     }
     private final Activity activity;
     private final Listener listener;
@@ -93,7 +95,7 @@ public final class HidLockController {
     public boolean lockIfConnected(BluetoothDevice device){
         if(closed||pairing||pending||pressedDevice!=null||!isConnected(device))return false;
         target=device;pending=true;automatic=true;connecting=false;
-        listener.busy(true);sendLock();return true;
+        listener.busy(true);sendLock();return pressedDevice!=null;
     }
     private void offerHost(BluetoothDevice device,int attempt){
         if(closed||!pairing||proxy==null||device==null)return;
@@ -134,6 +136,7 @@ public final class HidLockController {
                     handler.post(()->{
                         if(closed||generation!=epoch||profile!=BluetoothProfile.HID_DEVICE)return;
                         proxy=null;registered=registering=opening=connecting=false;
+                        if(target!=null)listener.linkStateChanged(target,BluetoothProfile.STATE_DISCONNECTED);
                         if(pending||pressedDevice!=null)fail("Bluetooth klavye bağlantısı kesildi.");
                         else if(pairing||monitoring){if(pairing)listener.pairingEnded();pairing=false;monitoring=false;listener.message("Klavye profili bağlantısı kesildi.");}
                     });
@@ -159,6 +162,7 @@ public final class HidLockController {
                 }
                 @Override public void onConnectionStateChanged(BluetoothDevice device,int state){
                     if(!current())return;
+                    if(!pairing&&same(device,target))listener.linkStateChanged(device,state);
                     if(state==BluetoothProfile.STATE_CONNECTED){
                         if(pairing){offerHost(device,0);return;}
                         if(!same(device,target)){try{instance.disconnect(device);}catch(RuntimeException ignored){}return;}
@@ -235,16 +239,18 @@ public final class HidLockController {
             }
         }catch(RuntimeException ignored){}
         pressedDevice=null;listener.busy(false);
+        if(automatic)listener.automaticResult(released);
         if(released)listener.message(automatic?"Otomatik Windows + L gönderildi.":"Windows + L gönderildi.");
         else if(automatic)listener.message("Otomatik kilit bırakma raporu doğrulanamadı.");
         else listener.failure("Tuş bırakma raporu doğrulanamadı.");
         automatic=false;
     }
     private void fail(String message){
+        boolean autoRequest=automatic;
         boolean quiet=automatic||(!pending&&monitoring&&!pairing&&pressedDevice==null);
         pending=false;pairing=false;monitoring=false;connecting=false;automatic=false;handler.removeCallbacks(timeout);
         handler.removeCallbacks(releaseTask);
-        releaseQuietly();listener.busy(false);if(quiet)listener.message(message);else listener.failure(message);
+        releaseQuietly();listener.busy(false);if(autoRequest)listener.automaticResult(false);if(quiet)listener.message(message);else listener.failure(message);
     }
     private void releaseQuietly(){
         BluetoothDevice d=pressedDevice;pressedDevice=null;

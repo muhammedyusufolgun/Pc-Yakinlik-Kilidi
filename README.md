@@ -1,4 +1,4 @@
-# PC Yakınlık Kilidi 1.5.2 — Windows Dinamik Kilit
+# PC Yakınlık Kilidi 1.6.0 — Windows Dinamik Kilit
 
 **Windows yardımcı uygulaması ve sürekli arka plan hizmeti gerekmez.** Windows 10/11 ile Bluetooth üzerinden yerleşik Dinamik Kilit kullanılır. Telefon uygulaması eşleşmiş cihaz seçimini, Bluetooth durumunu, kurulum yönergelerini ve kullanıcı kurulum onayını gösterir; Windows'un kilit ayarını telefondan değiştirmez veya doğrulamaz.
 
@@ -45,3 +45,7 @@ Uygulama ön planda, yalnızca onaylı eşleşmiş cihazın adresine ait BLE yay
 ## 1.5.2 — Android Konum anahtarı ve tarama kurtarma
 
 Bluetooth mesafe ölçümü Android'in kesin konum ve yakındaki cihazlar izinleri yanında sistem Konum anahtarının açık olmasını gerektirir. Uygulama GPS/konum koordinatları okumaz veya göndermez. Konum kapalıyken gösterge bunu bildirir; göstergeye dokununca doğrudan sistem Konum ayarı açılabilir. BLE, klasik keşif, BR/EDR GATT ve LE GATT sıralı denenir; klasik keşif başlamazsa başarısız denemeler sayılır ve bir sonraki kaynağa geçilir. Bluetooth sistem keşif başlatmışsa onun korumalı sonuçları da yalnızca eşleşmiş PC adresi için okunabilir; uygulama harici taramayı iptal etmez. Manuel HID kilitleme ölçümden bağımsızdır. GATT veya keşif gerçek RSSI vermeyen donanımlarda canlı mesafe ve otomatik HID kilidi mümkün olmayabilir; Windows Dinamik Kilit'i etkin tutun. 
+
+## 1.6.0 — Kademeli hızlı gösterge ve bağlantı kaybı uyarısı
+
+Yatay gösterge genişletildi. Tahmini RSSI mesafesi ≤1 m yeşil, 1–1,5 m yeşil+sarı, 1,5–1,8 m yeşil+sarı+turuncu, >1,8 m (yaklaşık 2 m hedefi) dört renk. Kırmızı eşik ilk geçerli ölçümde tetiklenir; uyarı iki saniye kırmızı yanıp sönme ve bildirim kanalından bip sesidir. Aktif ve onaylı HID bilgisayarına Windows+L aynı anda gönderilir. Hızlı BLE/GATT ölçümünde son geçerli RSSI'nin 3 saniye kaybolması; daha yavaş klasik keşifte 20 saniye kaybolması veya aktif klavye bağlantısının kesilmesi de dört renkli uyarıyı tetikler. Henüz hiç ölçüm alınmadığında mesafe uydurulmaz. Bağlantı kopmadan önce Android bildirirse HID komutu denenir. Tam kopuklukta komut gönderilemez; Windows Dinamik Kilit bu nedenle yedek olarak önerilir, oturumun boşta olması gerekir. Geri gelen bağlantıda ancak güncel kırmızı ölçüm veya devam eden iki saniyelik kopma uyarısı varsa kilit denenir. İki yakın ölçümden sonra yeni alarm kurulabilir. Android sistem Konum anahtarı ve yakınlık izinleri gerçek fiziksel mesafe taraması için korunmuştur. Manuel HID kilit için Konum veya Windows Dinamik Kilit gerekmez. Uygulama ön planda ekran açık kalır; GPS, sunucu veya Windows yardımcı yazılım yoktur. RSSI mesafe tahminleri donanım ve ortama bağlıdır. Klasik tarama anlık değildir. Kurulum menüsü tek satırlık eşleştirme talimatıyla değiştirildi.
